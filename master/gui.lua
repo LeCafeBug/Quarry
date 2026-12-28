@@ -288,24 +288,24 @@ local function cornerBtn(x, y, text)
 end
 local nwBtn = cornerBtn(2, 2, "NW")
 local neBtn = cornerBtn(24, 2, "NE")
-local swBtn = cornerBtn(2, 7, "SW")
-local seBtn = cornerBtn(24, 7, "SE")
+local swBtn = cornerBtn(2, 9, "SW")
+local seBtn = cornerBtn(24, 9, "SE")
 
-local minZIn = labeledTop(setupTab, 10, 2, "min Z", 6, cfg0.minZ or 0)
+local minZIn = labeledTop(setupTab, 11, 2, "min Z", 6, cfg0.minZ or 0)   
 local maxYIn = labeledTop(setupTab, 34, 2, "max Y", 6, cfg0.maxY or 0)
-local minXIn = labeledTop(setupTab, 2, 5, "min X", 6, cfg0.minX or 0)
-local maxXIn = labeledTop(setupTab, 12, 5, "max X", 6, cfg0.maxX or 0)
-local maxZIn = labeledTop(setupTab, 10, 7, "max Z", 6, cfg0.maxZ or 0)
-local minYIn = labeledTop(setupTab, 34, 7, "min Y", 6, cfg0.minY or 0)
+local minXIn = labeledTop(setupTab, 2, 7, "min X", 6, cfg0.minX or 0)
+local maxXIn = labeledTop(setupTab, 24, 7, "max X", 6, cfg0.maxX or 0)   
+local maxZIn = labeledTop(setupTab, 11, 9, "max Z", 6, cfg0.maxZ or 0)  
+local minYIn = labeledTop(setupTab, 34, 9, "min Y", 6, cfg0.minY or 0) 
 
-setupTab:addLabel({ x = 2, y = 10, width = 42, height = 1,
+setupTab:addLabel({ x = 2, y = 12, width = 42, height = 1,
     text = "Use pocket for corners & unload", foreground = colors.lightGray })
 
-setupTab:addLabel({ x = 2, y = 11, text = "Job settings", foreground = colors.yellow })
-local workerCountIn = inlineInput(setupTab, 2, 12, "workers", 5, cfg0.workerCount or #registeredWorkerIds())
-local fuelReserveIn = inlineInput(setupTab, 14, 12, "fuel", 5, cfg0.fuelReserve or 200)
-local invThreshIn = inlineInput(setupTab, 25, 12, "inv %", 5, cfg0.inventoryReturnThreshold or 0.9)
-local cleanupCheckbox = setupTab:addCheckbox({ x = 2, y = 14, text = "cleanup pass", checked = cfg0.cleanupPass or false })
+setupTab:addLabel({ x = 2, y = 13, text = "Job settings", foreground = colors.yellow })
+local workerCountIn = inlineInput(setupTab, 2, 14, "workers", 5, cfg0.workerCount or #registeredWorkerIds())
+local fuelReserveIn = inlineInput(setupTab, 16, 14, "fuel", 5, cfg0.fuelReserve or 200)
+local invThreshIn = inlineInput(setupTab, 2, 15, "inv %", 5, cfg0.inventoryReturnThreshold or 0.9)
+local cleanupCheckbox = setupTab:addCheckbox({ x = 16, y = 15, text = "cleanup pass", checked = cfg0.cleanupPass or false })
 
 local rightX = 46
 setupTab:addLabel({ x = rightX, y = 1, text = "Unload point", foreground = colors.yellow })
@@ -422,7 +422,7 @@ local function applyPendingPocketConfig()
     saveState()
 end
 
-local buttonsY = 17
+local buttonsY = 18
 local saveBtn = setupTab:addButton({ x = 2, y = buttonsY, width = 10, text = "Save" })
 local validateBtn = setupTab:addButton({ x = 13, y = buttonsY, width = 10, text = "Validate" })
 local partitionBtn = setupTab:addButton({ x = 24, y = buttonsY, width = 10, text = "Partition" })

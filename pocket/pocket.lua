@@ -30,19 +30,20 @@ end
 
 main:addLabel({ x = 2, y = 2, text = "Quarry bounds", foreground = colors.yellow })
 
-local nwB = main:addButton({ x = 2, y = 3, width = 5, text = "NW" })
-local neB = main:addButton({ x = 16, y = 3, width = 5, text = "NE" })
-local swB = main:addButton({ x = 2, y = 8, width = 5, text = "SW" })
-local seB = main:addButton({ x = 16, y = 8, width = 5, text = "SE" })
+local nwB = main:addButton({ x = 2, y = 5, width = 5, text = "NW" })
+local neB = main:addButton({ x = 16, y = 5, width = 5, text = "NE" })
+local swB = main:addButton({ x = 2, y = 10, width = 5, text = "SW" })
+local seB = main:addButton({ x = 16, y = 10, width = 5, text = "SE" })
 
-local minZIn = topInput(9, 3, "min Z", 5)
-local maxYIn = topInput(24, 3, "max Y", 5)
-local minXIn = topInput(2, 6, "min X", 5)
-local maxXIn = topInput(10, 6, "max X", 5)
-local maxZIn = topInput(9, 8, "max Z", 5)
-local minYIn = topInput(24, 8, "min Y", 5)
+local minZIn = topInput(9, 5, "min Z", 5)
+local maxYIn = topInput(24, 5, "max Y", 5)
+local minXIn = topInput(2, 8, "min X", 5)
+local maxXIn = topInput(10, 8, "max X", 5)
+local maxZIn = topInput(9, 10, "max Z", 5)
+local minYIn = topInput(24, 10, "min Y", 5)
 
-local updateBtn = main:addButton({ x = 40, y = 3, width = 10, text = "Update" })
+local updateBtn = main:addButton({ x = 40, y = 5, width = 10, text = "Update" })
+
 updateBtn:onClick(function()
     outBox.text = "Updating from GitHub..."
     shell.run("wget", "run", BOOTSTRAP_URL)
@@ -63,16 +64,18 @@ neB:onClick(function() captureCorner("NE") end)
 swB:onClick(function() captureCorner("SW") end)
 seB:onClick(function() captureCorner("SE") end)
 
-main:addLabel({ x = 2, y = 12, text = "Unload point", foreground = colors.yellow })
-local unloadXIn = topInput(2, 13, "X", 5)
-local unloadYIn = topInput(9, 13, "Y", 5)
-local unloadZIn = topInput(16, 13, "Z", 5)
+main:addLabel({ x = 2, y = 14, text = "Unload point", foreground = colors.yellow })
+local unloadXIn = topInput(2, 15, "X", 5)
+local unloadYIn = topInput(9, 15, "Y", 5)
+local unloadZIn = topInput(16, 15, "Z", 5)
+
+local unloadBtn = main:addButton({ x = 24, y = 14, width = 12, text = "Unload Cord" })
 
 local dirCurrent = "down"
-local forwardB = main:addButton({ x = 2, y = 17, width = 12, text = "forward", background = colors.gray })
-local upB = main:addButton({ x = 2, y = 20, width = 12, text = "up", background = colors.gray })
-local downB = main:addButton({ x = 2, y = 23, width = 12, text = "down", background = colors.lime })
-main:addLabel({ x = 2, y = 16, text = "Unload direction", foreground = colors.yellow })
+main:addLabel({ x = 2, y = 18, text = "Unload direction", foreground = colors.yellow })
+local forwardB = main:addButton({ x = 2, y = 19, width = 10, height = 2, text = "forward", background = colors.gray })
+local upB = main:addButton({ x = 2, y = 21, width = 10, height = 2, text = "up", background = colors.gray })
+local downB = main:addButton({ x = 2, y = 23, width = 10, height = 2, text = "down", background = colors.lime })
 forwardB:onClick(function()
     dirCurrent = "forward"
     forwardB.background = colors.lime; upB.background = colors.gray; downB.background = colors.gray
@@ -86,7 +89,6 @@ downB:onClick(function()
     downB.background = colors.lime; forwardB.background = colors.gray; upB.background = colors.gray
 end)
 
-local unloadBtn = main:addButton({ x = 24, y = 12, width = 12, text = "Unload Cord" })
 unloadBtn:onClick(function()
     local gx, gy, gz = gps.locate(2)
     if gx then
@@ -99,7 +101,7 @@ unloadBtn:onClick(function()
     end
 end)
 
-local uploadBtn = main:addButton({ x = 40, y = 12, width = 10, text = "Upload" })
+local uploadBtn = main:addButton({ x = 40, y = 14, width = 10, text = "Upload" })
 uploadBtn:onClick(function()
     local payload = {
         minX = tonumber(minXIn.text), maxX = tonumber(maxXIn.text),
