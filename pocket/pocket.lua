@@ -23,10 +23,10 @@ local screenW, screenH = main:getSize()
 local LAYOUT = {
     -- 3x3 quarry grid: 5x5 direction buttons + 7-wide coordinate cells
     dirButtons = {
-        NW = { x = 6,  y = 6,  w = 5, h = 5 },
-        NE = { x = 20, y = 6,  w = 5, h = 5 },
-        SW = { x = 6,  y = 18, w = 5, h = 5 },
-        SE = { x = 20, y = 18, w = 5, h = 5 },
+        NW = { x = 3,  y = 3,  w = 5, h = 3 },
+        NE = { x = 17, y = 3,  w = 5, h = 3 },
+        SW = { x = 3,  y = 15, w = 5, h = 3 },
+        SE = { x = 17, y = 15, w = 5, h = 3 },
     },
     quarryInputs = {
         minX = { x = 6,  y = 12, w = 7 },
