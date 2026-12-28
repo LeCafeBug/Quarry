@@ -239,6 +239,15 @@ local function handleControlMessage(ctx, from, msg)
         ctx.sm:transition("EMERGENCY_STOP", "master_estop")
         return true
 
+    elseif msg.type == protocol.TYPES.WIPE_STATE then
+        ctx.comm:sendAck(from, msg)
+        sleep(0.3)
+        for _, p in ipairs({ STATE_PATH, STATE_PATH .. ".bak", STATE_PATH .. ".tmp" }) do
+            if fs.exists(p) then fs.delete(p) end
+        end
+        os.reboot()
+        return true
+
     elseif msg.type == protocol.TYPES.SET_HOME then
         ctx.comm:sendAck(from, msg)
         local gx, gy, gz = gps.locate(3)
@@ -423,6 +432,7 @@ function steps.ASSIGNED(ctx)
     -- "start" is a distinct, confirmed command from "deploy"). A
     -- worker must never begin moving/mining just because it accepted
     -- a job assignment.
+    maybeSendHeartbeat(ctx)
     local from, msg = ctx.comm:pull(3)
     if msg then handleControlMessage(ctx, from, msg) end
 end

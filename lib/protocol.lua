@@ -25,6 +25,9 @@ protocol.TYPES = {
     ESTOP = "estop",
     SET_HOME = "set_home",
     ACK = "ack",
+    WIPE_STATE = "wipe_state",
+    CONFIG_REPORT = "config_report",
+    CORNER_REPORT = "corner_report",
 }
 
 --- Build a message envelope. `fields` must include type, jobId,
@@ -52,6 +55,9 @@ local PRE_JOB_TYPES = {
     [protocol.TYPES.REGISTER] = true,
     [protocol.TYPES.SET_HOME] = true,
     [protocol.TYPES.ACK] = true,
+    [protocol.TYPES.WIPE_STATE] = true,
+    [protocol.TYPES.CONFIG_REPORT] = true,
+    [protocol.TYPES.CORNER_REPORT] = true,
 }
 
 function protocol.validate(msg, expected)

@@ -63,6 +63,7 @@ local state = {
     homePoints = {},
     deployed = false,
     started = false,
+    pendingPocketConfig = nil,
 }
 
 local function saveState()
@@ -77,6 +78,7 @@ local function loadState()
         state.homePoints = state.homePoints or {}
         state.workers    = state.workers    or {}
         state.slotWorker = state.slotWorker or {}
+        state.pendingPocketConfig = nil
         comm:setJobId(state.jobId)
         log:info("master state recovered", { jobId = state.jobId })
     end
@@ -120,15 +122,20 @@ local function handleMessage(from, msg)
         log:info("worker registered", { workerId = from })
     elseif msg.type == protocol.TYPES.HEARTBEAT or msg.type == protocol.TYPES.STATUS then
         touchWorker(from)
-        if msg.payload and msg.payload.home then
-            state.workers[from].home = msg.payload.home
-            state.homePoints[from] = msg.payload.home
-            saveState()
-        end
         state.workers[from].last = msg.payload
         if msg.payload and msg.payload.state then
             state.workers[from].status = msg.payload.state
         end
+        if msg.payload and msg.payload.home then
+            local h = msg.payload.home
+            state.workers[from].home = { x = h.x, y = h.y, z = h.z, facing = h.facing }
+            state.homePoints[from] = { x = h.x, y = h.y, z = h.z, facing = h.facing }
+            saveState()
+        end
+    elseif msg.type == protocol.TYPES.CONFIG_REPORT or msg.type == protocol.TYPES.CORNER_REPORT then
+        state.pendingPocketConfig = msg.payload
+        comm:sendAck(from, msg)
+        saveState()
     elseif msg.type == protocol.TYPES.COMPLETE then
         touchWorker(from)
         state.workers[from].status = "COMPLETED"
@@ -178,9 +185,10 @@ main:addLabel({
 
 local tabs = main:addTabControl({ x = 1, y = 2, width = screenW, height = screenH - 1 })
 local setupTab = tabs:addTab("Setup")
-local depotTab = tabs:addTab("Depot")
+local homeTab = tabs:addTab("Homes")
 local deployTab = tabs:addTab("Deploy")
 local statusTab = tabs:addTab("Status")
+local helpTab = tabs:addTab("Help")
 
 ----------------------------------------------------------------------
 -- Confirmation modal (Basalt2's Dialog API wasn't something we could
@@ -235,34 +243,45 @@ end
 local cfg0 = state.config or {}
 local up0 = cfg0.unloadPoint or {}
 
--- Left column: quarry bounds.
+local buttonsY = 13
+local outputY = 15
+local outputHeight = math.max(2, screenH - outputY - 1)
+local output = setupTab:addTextBox({
+    x = 2, y = outputY, width = screenW - 4, height = outputHeight,
+    background = colors.black, foreground = colors.white, text = "",
+})
+
 setupTab:addLabel({ x = 2, y = 1, text = "Quarry bounds", foreground = colors.yellow })
-local minXIn = labeledInput(setupTab, 2, 2, "min X", 6, 6, cfg0.minX or 0)
-local maxXIn = labeledInput(setupTab, 2, 3, "max X", 6, 6, cfg0.maxX or 0)
-local minYIn = labeledInput(setupTab, 2, 4, "min Y", 6, 6, cfg0.minY or 0)
-local maxYIn = labeledInput(setupTab, 2, 5, "max Y", 6, 6, cfg0.maxY or 0)
-local minZIn = labeledInput(setupTab, 2, 6, "min Z", 6, 6, cfg0.minZ or 0)
-local maxZIn = labeledInput(setupTab, 2, 7, "max Z", 6, 6, cfg0.maxZ or 0)
+local function cornerBtn(x, y, text)
+    local b = setupTab:addButton({ x = x, y = y, width = 6, height = 2, text = text })
+    b:onClick(function() logOutput(output, "Use pocket computer to capture " .. text) end)
+    return b
+end
+local nwBtn = cornerBtn(2, 2, "NW")
+local neBtn = cornerBtn(21, 2, "NE")
+local swBtn = cornerBtn(2, 5, "SW")
+local seBtn = cornerBtn(21, 5, "SE")
 
--- Left column, continued: job settings.
+local minZIn = labeledInput(setupTab, 9, 2, "min Z", 5, 5, cfg0.minZ or 0)
+local maxZIn = labeledInput(setupTab, 9, 6, "max Z", 5, 5, cfg0.maxZ or 0)
+local minXIn = labeledInput(setupTab, 2, 4, "min X", 5, 5, cfg0.minX or 0)
+local maxXIn = labeledInput(setupTab, 14, 4, "max X", 5, 5, cfg0.maxX or 0)
+local maxYIn = labeledInput(setupTab, 27, 2, "max Y", 5, 5, cfg0.maxY or 0)
+local minYIn = labeledInput(setupTab, 27, 4, "min Y", 5, 5, cfg0.minY or 0)
+setupTab:addLabel({ x = 2, y = 8, text = "Use pocket computer for corner and unload capture", foreground = colors.lightGray })
+
 setupTab:addLabel({ x = 2, y = 9, text = "Job settings", foreground = colors.yellow })
-local workerCountIn = labeledInput(setupTab, 2, 10, "workers", 8, 4, cfg0.workerCount or #registeredWorkerIds())
-local fuelReserveIn = labeledInput(setupTab, 2, 11, "fuel", 8, 6, cfg0.fuelReserve or 200)
-local invThreshIn = labeledInput(setupTab, 2, 12, "inv %", 8, 6, cfg0.inventoryReturnThreshold or 0.9)
+local workerCountIn = labeledInput(setupTab, 2, 10, "workers", 7, 4, cfg0.workerCount or #registeredWorkerIds())
+local fuelReserveIn = labeledInput(setupTab, 15, 10, "fuel", 4, 5, cfg0.fuelReserve or 200)
+local invThreshIn = labeledInput(setupTab, 26, 10, "inv %", 5, 5, cfg0.inventoryReturnThreshold or 0.9)
+local cleanupCheckbox = setupTab:addCheckbox({ x = 2, y = 11, text = "cleanup pass", checked = cfg0.cleanupPass or false })
 
-local cleanupCheckbox = setupTab:addCheckbox({ x = 2, y = 13, text = "cleanup pass", checked = cfg0.cleanupPass or false })
-
--- Right column: unload point + choice buttons for liquid policy / direction.
-local rightX = 24
+local rightX = 38
 setupTab:addLabel({ x = rightX, y = 1, text = "Unload point", foreground = colors.yellow })
-local unloadXIn = labeledInput(setupTab, rightX, 2, "X", 2, 6, up0.x or 0)
-local unloadYIn = labeledInput(setupTab, rightX, 3, "Y", 2, 6, up0.y or 0)
-local unloadZIn = labeledInput(setupTab, rightX, 4, "Z", 2, 6, up0.z or 0)
+local unloadXIn = labeledInput(setupTab, rightX, 2, "X", 2, 5, up0.x or 0)
+local unloadYIn = labeledInput(setupTab, rightX, 3, "Y", 2, 5, up0.y or 0)
+local unloadZIn = labeledInput(setupTab, rightX, 4, "Z", 2, 5, up0.z or 0)
 
--- Tab cycles focus to the next field (Basalt2 has no built-in Tab
--- navigation -- see docs/TROUBLESHOOTING.md). Shift+Tab/reverse is
--- not implemented: Basalt's key event doesn't report modifier state
--- directly, only (self, keyCode, held).
 local tabOrder = {
     minXIn, maxXIn, minYIn, maxYIn, minZIn, maxZIn,
     workerCountIn, fuelReserveIn, invThreshIn,
@@ -281,7 +300,7 @@ local function choiceGroup(parent, x, y, label, choices, current)
     local buttons = {}
     for i, choice in ipairs(choices) do
         local btn = parent:addButton({
-            x = x, y = y + i, width = 14, height = 1,
+            x = x, y = y + i, width = 12, height = 1,
             text = choice,
             background = (choice == selected) and colors.lime or colors.gray,
             foreground = colors.white,
@@ -305,67 +324,22 @@ local function choiceGroup(parent, x, y, label, choices, current)
     }
 end
 
-local directionGroup = choiceGroup(setupTab, rightX, 6, "Unload direction", { "forward", "up", "down" }, up0.direction)
-local liquidGroup = choiceGroup(setupTab, rightX, 11, "Liquid policy",
+local directionGroup = choiceGroup(setupTab, rightX, 5, "Unload direction", { "forward", "up", "down" }, up0.direction)
+local liquidGroup = choiceGroup(setupTab, rightX, 9, "Liquid policy",
     { "STOP_AT_LIQUID", "BLOCK_LIQUID", "ALLOW_LIQUID" }, cfg0.liquidPolicy)
-
-----------------------------------------------------------------------
--- Depot tab: optional shared staging-pad config (see docs/SETUP.md).
--- Its own tab, not squeezed into Setup, because Setup's rows already
--- run through row 14 on a minimal 51x19 terminal -- see the "Output
--- area" comment below for why that tab's content is anchored the way
--- it is. Read by the same readConfigFromForm()/Save button as every
--- other Setup field; there is no separate save action here.
-----------------------------------------------------------------------
-
-local FACING_NAMES = { "north", "east", "south", "west" }
-local FACING_BY_NAME = { north = 0, east = 1, south = 2, west = 3 }
-local dp0 = cfg0.depotPoint or {}
-
-depotTab:addLabel({
-    x = 2, y = 1, width = screenW - 4, height = 3,
-    text = "Optional: place every worker turtle at this one fixed spot instead of its exact job site. "
-        .. "It will self-refuel (turtle.suck) and auto-navigate from here to its assigned starting position. "
-        .. "Leave X/Y/Z blank to require exact per-job placement (today's default).",
-})
-depotTab:addLabel({ x = 2, y = 5, text = "Depot point", foreground = colors.yellow })
-local depotXIn = labeledInput(depotTab, 2, 6, "X", 2, 6, dp0.x)
-local depotYIn = labeledInput(depotTab, 2, 7, "Y", 2, 6, dp0.y)
-local depotZIn = labeledInput(depotTab, 2, 8, "Z", 2, 6, dp0.z)
-local depotFacingGroup = choiceGroup(depotTab, 2, 10, "Facing", FACING_NAMES, FACING_NAMES[(dp0.facing or 0) + 1])
-
-local depotTabOrder = { depotXIn, depotYIn, depotZIn }
-for i, input in ipairs(depotTabOrder) do
-    local nextInput = depotTabOrder[i + 1] or depotTabOrder[1]
-    input:onKey(function(_, keyCode)
-        if keyCode == keys.tab then nextInput:focus() end
-    end)
-end
 
 -- Output area + action buttons, below all the form content above
 -- (which runs through row 14: the liquid-policy choice group's last
 -- button). Anchored from the top, not from screenH, so it can never
 -- overlap the form regardless of actual screen size; it just gets
 -- more/less breathing room on taller/shorter screens.
-local buttonsY = 16
-local outputY = 20
-local outputHeight = math.max(3, screenH - outputY - 1)
-local output = setupTab:addTextBox({
-    x = 2, y = outputY, width = screenW - 4, height = outputHeight,
-    background = colors.black, foreground = colors.white,
-    text = "",
-})
 
 local function logOutput(widget, text)
     widget.text = (widget.text ~= "" and (widget.text .. "\n") or "") .. text
 end
 
 local function readConfigFromForm()
-    local dx, dy, dz = tonumber(depotXIn.text), tonumber(depotYIn.text), tonumber(depotZIn.text)
-    local depotPoint = (dx and dy and dz) and {
-        x = dx, y = dy, z = dz,
-        facing = FACING_BY_NAME[depotFacingGroup.get()] or 0,
-    } or nil
+    local depotPoint = nil
     local cfg = {
         minX = tonumber(minXIn.text), maxX = tonumber(maxXIn.text),
         minY = tonumber(minYIn.text), maxY = tonumber(maxYIn.text),
@@ -394,12 +368,32 @@ local function readConfigFromForm()
             z = tonumber(unloadZIn.text) or 0,
             direction = directionGroup.get(),
         },
-
         depotPoint = depotPoint,
         cleanupPass = cleanupCheckbox.checked,
         protocolVersion = protocol.VERSION,
     }
     return cfg
+end
+
+local function applyPendingPocketConfig()
+    local p = state.pendingPocketConfig
+    if not p then return end
+    state.pendingPocketConfig = nil
+    if p.minX then minXIn.text = tostring(p.minX) end
+    if p.maxX then maxXIn.text = tostring(p.maxX) end
+    if p.minY then minYIn.text = tostring(p.minY) end
+    if p.maxY then maxYIn.text = tostring(p.maxY) end
+    if p.minZ then minZIn.text = tostring(p.minZ) end
+    if p.maxZ then maxZIn.text = tostring(p.maxZ) end
+    if p.unloadX then unloadXIn.text = tostring(p.unloadX) end
+    if p.unloadY then unloadYIn.text = tostring(p.unloadY) end
+    if p.unloadZ then unloadZIn.text = tostring(p.unloadZ) end
+    if p.unloadDir and directionGroup and directionGroup.set then
+        directionGroup.set(p.unloadDir)
+    end
+    output.text = ""
+    logOutput(output, "Updated from pocket computer.")
+    saveState()
 end
 
 local saveBtn = setupTab:addButton({ x = 2, y = buttonsY, width = 10, text = "Save" })
@@ -459,20 +453,26 @@ dryrunBtn:onClick(function()
     if not state.config then logOutput(output, "No configuration saved yet."); return end
     local parts = partitionLib.compute(bounds(state.config), state.config.workerCount)
     local up = state.config.unloadPoint
+    local reserve = state.config.fuelReserve or 0
+    local totalMovement = 0
     logOutput(output, "DRY RUN -- no blocks broken, no turtles moved.")
     for i, p in ipairs(parts) do
         local start = traversal.startCell(p)
         local outDist = math.abs(start.x - up.x) + math.abs(start.y - up.y) + math.abs(start.z - up.z)
         local estMovement = p.volume + 2 * outDist
+        totalMovement = totalMovement + estMovement
         logOutput(output, string.format("  slot %d: start=(%d,%d,%d) est. movement=%d",
             i, start.x, start.y, start.z, estMovement))
     end
+    local totalFuelUnits = totalMovement + (#parts * reserve)
+    local coalItems = math.ceil(totalFuelUnits / 80)
+    local coalStacks = coalItems / 64
+    logOutput(output, string.format("Total estimated coal needed: %d items (%.1f stacks of 64)", coalItems, coalStacks))
 end)
 
 ----------------------------------------------------------------------
 -- Deploy tab
 ----------------------------------------------------------------------
-
 -- Two separate one-line labels, not one wrapped string: a wrapped
 -- label's 2nd row has an unpredictable y position that's easy to
 -- collide with whatever's placed next (this previously overlapped
@@ -669,16 +669,9 @@ estopBtn:onClick(function()
     end)
 end)
 
-tabs:onChange(function()
-    refreshDeploySummary()
-    refreshStatus()
-end)
-
 ----------------------------------------------------------------------
 -- Homes tab: per-worker Set Home (uses GPS on the turtle side).
 ----------------------------------------------------------------------
-local homeTab = tabs:addTab("Homes")
-
 homeTab:addLabel({
     x = 2, y = 1, width = screenW - 4, height = 2,
     text = "Select a worker below, choose its return-facing direction, "
@@ -768,39 +761,61 @@ tabs:onChange(function()
     refreshDeploySummary()
     refreshStatus()
     refreshHomeList()
+    applyPendingPocketConfig()
 end)
 
--- Test-only hook (see tests/test_master_gui.lua), mirroring
--- master.lua's __QUARRY_TEST_MODE hook: exposes internals so a test
--- can drive button handlers and inspect state directly, against a
--- mocked `basalt` (tests/mocks/basalt_mock.lua), without a real
--- terminal/mouse. Always nil in real deployment.
-if _G.__QUARRY_TEST_MODE then
-    _G.__QUARRY_DEBUG_GUI = {
-        state = state,
-        handleMessage = handleMessage,
-        confirmAction = confirmAction,
-        refreshStatus = refreshStatus,
-        refreshDeploySummary = refreshDeploySummary,
-        readConfigFromForm = readConfigFromForm,
-        widgets = {
-            minXIn = minXIn, maxXIn = maxXIn, minYIn = minYIn, maxYIn = maxYIn, minZIn = minZIn, maxZIn = maxZIn,
-            workerCountIn = workerCountIn, fuelReserveIn = fuelReserveIn, invThreshIn = invThreshIn,
-            cleanupCheckbox = cleanupCheckbox,
-            unloadXIn = unloadXIn, unloadYIn = unloadYIn, unloadZIn = unloadZIn,
-            directionGroup = directionGroup, liquidGroup = liquidGroup,
-            depotXIn = depotXIn, depotYIn = depotYIn, depotZIn = depotZIn, depotFacingGroup = depotFacingGroup,
-            saveBtn = saveBtn, validateBtn = validateBtn, partitionBtn = partitionBtn, dryrunBtn = dryrunBtn,
-            output = output,
-            deployBtn = deployBtn, startBtn = startBtn, deployOutput = deployOutput,
-            deploySummaryLine1 = deploySummaryLine1, deploySummaryLine2 = deploySummaryLine2,
-            workerTable = workerTable, jobLabel = jobLabel, detailLabel = detailLabel,
-            pauseBtn = pauseBtn, resumeBtn = resumeBtn, cancelBtn = cancelBtn, estopBtn = estopBtn,
-            modal = modal, modalYes = modalYes, modalNo = modalNo,
-        },
-    }
-    return
-end
+----------------------------------------------------------------------
+-- Help tab: quick guide + session wipe + GitHub update
+----------------------------------------------------------------------
+local BOOTSTRAP_URL = "https://raw.githubusercontent.com/LeCafeBug/Quarry/main/bootstrap.lua"
+
+local helpOutput = helpTab:addTextBox({
+    x = 2, y = 12, width = screenW - 4, height = math.max(3, screenH - 14),
+    background = colors.black, foreground = colors.white,
+    text = "QUICK SETUP\n"
+        .. "1. Setup: bounds, workers, fuel, unload point (air above chest, dir down), liquid policy. Save, Validate, Partition.\n"
+        .. "2. Place turtles at home blocks with coal. Homes tab: select worker, facing, Set Home.\n"
+        .. "3. Deploy tab: Deploy, then Start.\n"
+        .. "4. Status tab: monitor, Pause/Resume/Cancel/ESTOP.\n"
+        .. "Pocket computer: run pocket.lua on a wireless pocket computer to capture either 2 NW/NE/SW/SE corners and unload chest, then Upload.\n"
+        .. "Reset wipes master_state and all turtle state files. Update pulls latest code from GitHub (username: LeCafeBug).",
+})
+
+local helpResetBtn = helpTab:addButton({
+    x = 2, y = 10, width = 14, text = "Reset Session",
+    background = colors.red, foreground = colors.white,
+})
+local helpUpdateBtn = helpTab:addButton({
+    x = 17, y = 10, width = 14, text = "Update Files",
+    background = colors.blue, foreground = colors.white,
+})
+
+helpResetBtn:onClick(function()
+    confirmAction("Wipe master state and reset all workers?", function()
+        local ids = registeredWorkerIds()
+        for _, id in ipairs(ids) do
+            comm:sendReliable(id, protocol.TYPES.WIPE_STATE, {}, { maxRetries = 2, ackTimeout = 1 })
+        end
+        for _, p in ipairs({ STATE_PATH, STATE_PATH .. ".bak", STATE_PATH .. ".tmp" }) do
+            if fs.exists(p) then fs.delete(p) end
+        end
+        sleep(1)
+        os.reboot()
+    end)
+end)
+
+helpUpdateBtn:onClick(function()
+    confirmAction("Download latest files from GitHub and reboot?", function()
+        helpOutput.text = ""
+        logOutput(helpOutput, "Updating from " .. BOOTSTRAP_URL .. " ...")
+        local ok, err = pcall(function()
+            shell.run("wget", "run", BOOTSTRAP_URL)
+        end)
+        if not ok then
+            logOutput(helpOutput, "Update failed: " .. tostring(err))
+        end
+    end)
+end)
 
 ----------------------------------------------------------------------
 -- Run: Basalt's event loop and the rednet message loop run as
@@ -817,6 +832,7 @@ local function statusRefreshLoop()
         refreshStatus()
         refreshDeploySummary()
         refreshHomeList()
+        applyPendingPocketConfig()
     end
 end
 

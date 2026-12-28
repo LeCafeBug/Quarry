@@ -158,7 +158,7 @@ function commands.new()
     cfg.minY = askInt("min Y"); cfg.maxY = askInt("max Y")
     cfg.minZ = askInt("min Z"); cfg.maxZ = askInt("max Z")
     cfg.workerCount = askInt("number of worker turtles", #registeredWorkerIds())
-    cfg.fuelReserve = askInt("fuel reserve (blocks)", 200)
+    cfg.fuelReserve = askInt("fuel reserve (blocks)", 350)
     cfg.inventoryReturnThreshold = tonumber(askStr("inventory return threshold (0-1)", "0.9"))
     cfg.liquidPolicy = askStr("liquid policy (STOP_AT_LIQUID/BLOCK_LIQUID/ALLOW_LIQUID)", "STOP_AT_LIQUID")
     cfg.ignoredBlocks = {
@@ -243,18 +243,23 @@ end
 function commands.dryrun()
     if not state.config then print("No configuration set. Run 'new' first."); return end
     local parts, info = partitionLib.compute(bounds(state.config), state.config.workerCount)
-    print(string.format("DRY RUN -- no blocks will be broken, no turtles will move."))
+    print("DRY RUN -- no blocks will be broken, no turtles move.")
     print(string.format("Quarry volume: %d blocks across %d worker(s).", info.volume, info.usedWorkers))
     local up = state.config.unloadPoint
+    local reserve = state.config.fuelReserve or 0
+    local totalMovement = 0
     for i, p in ipairs(parts) do
         local start = traversal.startCell(p)
         local outDist = math.abs(start.x - up.x) + math.abs(start.y - up.y) + math.abs(start.z - up.z)
-        -- Rough fuel estimate: every block mined costs >=1 movement,
-        -- plus at least one round trip to the unload point.
         local estMovement = p.volume + 2 * outDist
+        totalMovement = totalMovement + estMovement
         print(string.format("  slot %d: start=(%d,%d,%d) volume=%d est. min. movement=%d (incl. 1 return trip)",
             i, start.x, start.y, start.z, p.volume, estMovement))
     end
+    local totalFuelUnits = totalMovement + (#parts * reserve)
+    local coalItems = math.ceil(totalFuelUnits / 80)
+    local coalStacks = coalItems / 64
+    print(string.format("Total estimated coal needed: %d items , %.1f stacks", coalItems, coalStacks))
     print("Configure fuelReserve comfortably above the largest estimate shown above.")
 end
 
@@ -526,8 +531,9 @@ local function handleMessage(from, msg)
             state.workers[from].status = msg.payload.state
         end
         if msg.payload and msg.payload.home then
-            state.workers[from].home = msg.payload.home
-            state.homePoints[from] = msg.payload.home
+            local h = msg.payload.home
+            state.workers[from].home = { x = h.x, y = h.y, z = h.z, facing = h.facing }
+            state.homePoints[from] = { x = h.x, y = h.y, z = h.z, facing = h.facing }
             saveState()
         end
     elseif msg.type == protocol.TYPES.COMPLETE then
