@@ -1,4 +1,4 @@
--- File manifest for bootstrap.lua. Keep in sync with lib/, worker/, master/.
+-- File manifest for bootstrap.lua. Keep in sync with lib/, worker/, master/woke?
 return {
   common = {
     "lib/comms.lua",
@@ -25,5 +25,9 @@ return {
     "master/startup.lua",
     "master/master.lua",
     "master/gui.lua",
+  },
+  pocket = {
+  "pocket/startup.lua",
+  "pocket/pocket.lua",
   },
 }

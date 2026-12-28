@@ -101,3 +101,4 @@ The bootstrap auto-detects master vs worker. Each computer reboots when done.
 - Switching between the GUI and the text UI is safe. Both read and write the same master_state file.
 
 meow hi how you doing today im unc yet not 1 bit sleepy even tho I been at this since 7pm currently 4:24pm 9ish hours into this coding
+grrrrrrrrr this shit toooooo goood but its 8:50 of just getiing up to eat. i think its ggs

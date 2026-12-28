@@ -39,9 +39,9 @@ if not http then
 end
 
 local overrideRole = ...
-local role = overrideRole or (turtle and "worker" or "master")
-if role ~= "worker" and role ~= "master" then
-  error('role must be "worker" or "master", got "' .. tostring(role) .. '"')
+local role = overrideRole or (turtle and "worker" or (pocket and "pocket") or "master")
+if role ~= "worker" and role ~= "master" and role ~= "pocket" then
+  error('role must be "worker", "master", or "pocket", got "' .. tostring(role) .. '"')
 end
 
 print("Quarry bootstrap: fetching manifest...")
@@ -62,8 +62,8 @@ for _, relPath in ipairs(files) do
   print("  " .. relPath .. " -> " .. dest)
   writeFile(dest, fetch(relPath))
 end
-
-if role == "master" then
+-- Cant believe you here reading this again skull emoji
+if role == "master" or role == "pocket" then
   print("Fetching Basalt2 (GUI library) from " .. BASALT_URL .. " ...")
   local ok, result = pcall(fetchUrl, BASALT_URL)
   if ok then
