@@ -15,68 +15,211 @@ local comm = comms.new({ selfId = os.getComputerID(), log = log })
 local main = basalt.getMainFrame()
 local screenW, screenH = main:getSize()
 
-main:addLabel({ x = 1, y = 1, width = screenW,
-    text = " Quarry pocket", background = colors.gray, foreground = colors.white })
+----------------------------------------------------------------------
+-- LAYOUT CONFIG
+-- Edit these numbers to move/resize elements. All values are terminal
+-- cells, with (1,1) at the top-left of the pocket screen.
+----------------------------------------------------------------------
+local LAYOUT = {
+    -- 3x3 quarry grid: 5x5 direction buttons + 7-wide coordinate cells
+    dirButtons = {
+        NW = { x = 6,  y = 6,  w = 5, h = 5 },
+        NE = { x = 20, y = 6,  w = 5, h = 5 },
+        SW = { x = 6,  y = 18, w = 5, h = 5 },
+        SE = { x = 20, y = 18, w = 5, h = 5 },
+    },
+    quarryInputs = {
+        minX = { x = 6,  y = 12, w = 7 },
+        maxX = { x = 20, y = 12, w = 7 },
+        minZ = { x = 12, y = 6,  w = 7 },
+        maxZ = { x = 12, y = 18, w = 7 },
+    },
+    yInputs = {
+        maxY = { x = 28, y = 11, w = 7 },
+        minY = { x = 28, y = 15, w = 7 },
+    },
+    unloadInputs = {
+        X = { x = 2,  y = 21, w = 7 },
+        Y = { x = 12, y = 21, w = 7 },
+        Z = { x = 22, y = 21, w = 7 },
+    },
+    sideButtons = {
+        update    = { x = 40, y = 5,  w = 10, h = 3 },
+        upload    = { x = 40, y = 13, w = 10, h = 3 },
+        setUnload = { x = 40, y = 21, w = 10, h = 3 },
+    },
+    unloadDirButtons = {
+        forward = { x = 2,  y = 24, w = 10, h = 2 },
+        up      = { x = 13, y = 24, w = 10, h = 2 },
+        down    = { x = 24, y = 24, w = 10, h = 2 },
+    },
+    outBox = {
+        x = 2, y = 27, w = screenW - 4, h = math.max(2, screenH - 28),
+    },
+}
 
-local outBox = main:addTextBox({
-    x = 2, y = 27, width = screenW - 4, height = math.max(2, screenH - 28),
-    background = colors.black, foreground = colors.white, text = "Ready.",
+----------------------------------------------------------------------
+-- HEADER
+----------------------------------------------------------------------
+main:addLabel({
+    x = 1, y = 1, width = screenW,
+    text = " Quarry pocket",
+    background = colors.gray, foreground = colors.white,
 })
 
-local function topInput(x, y, labelText, w, default)
-    main:addLabel({ x = x, y = y, width = w, height = 1, text = labelText })
-    return main:addInput({ x = x, y = y + 1, width = w, height = 1, text = default or "" })
+main:addLabel({
+    x = 2, y = 2,
+    text = "Quarry bounds",
+    foreground = colors.yellow,
+})
+
+----------------------------------------------------------------------
+-- QUARRY 3x3 GRID
+----------------------------------------------------------------------
+local function addDirButton(name, cfg)
+    return main:addButton({
+        x = cfg.x, y = cfg.y,
+        width = cfg.w, height = cfg.h,
+        text = name,
+    })
 end
 
-main:addLabel({ x = 2, y = 2, text = "Quarry bounds", foreground = colors.yellow })
+local nwB = addDirButton("NW", LAYOUT.dirButtons.NW)
+local neB = addDirButton("NE", LAYOUT.dirButtons.NE)
+local swB = addDirButton("SW", LAYOUT.dirButtons.SW)
+local seB = addDirButton("SE", LAYOUT.dirButtons.SE)
 
--- Intermediate direction buttons: square, side = 5.
--- NW at (6,6); D=9; SW at (6,15); NE at (15,6); SE at (15,15).
-local inputW = 5
-local side = inputW
-local nwX, nwY = 6, 6
-local D = 9
-local swY = nwY + D
-
-local nwB = main:addButton({ x = nwX,     y = nwY, width = side, height = side, text = "NW" })
-local swB = main:addButton({ x = nwX,     y = swY, width = side, height = side, text = "SW" })
-local neB = main:addButton({ x = nwX + D, y = nwY, width = side, height = side, text = "NE" })
-local seB = main:addButton({ x = nwX + D, y = swY, width = side, height = side, text = "SE" })
-
--- Label-above-input, left-aligned (label x = input x, like the Y inputs).
-local function labeledInput(x, labelY, label, default, w)
-    main:addLabel({ x = x, y = labelY, width = #label, height = 1, text = label })
+local function labeledInput(cfg, label, default)
+    main:addLabel({
+        x = cfg.x, y = cfg.y - 1,
+        width = #label, height = 1,
+        text = label,
+    })
     return main:addInput({
-        x = x, y = labelY + 1, width = w or inputW, height = 1,
+        x = cfg.x, y = cfg.y,
+        width = cfg.w, height = 1,
         text = default or "",
     })
 end
 
--- -x: x center 8.5 (aligned with NW/SW), y center 13 (midpoint NW/SW).
-local minXIn = labeledInput(6, 12, "min X")
+local minXIn = labeledInput(LAYOUT.quarryInputs.minX, "min X")
+local maxXIn = labeledInput(LAYOUT.quarryInputs.maxX, "max X")
+local minZIn = labeledInput(LAYOUT.quarryInputs.minZ, "min Z")
+local maxZIn = labeledInput(LAYOUT.quarryInputs.maxZ, "max Z")
 
--- +x: x center 17.5 (aligned with NE/SE), same y.
-local maxXIn = labeledInput(15, 12, "max X")
+local maxYIn = labeledInput(LAYOUT.yInputs.maxY, "max Y")
+local minYIn = labeledInput(LAYOUT.yInputs.minY, "min Y")
 
--- -z: y center 8.5 (aligned with NW/NE), x center 13. Width 4 to fit the
--- 4-column gap between NW and NE.
-local minZIn = labeledInput(11, 7, "min Z", nil, 4)
+----------------------------------------------------------------------
+-- SIDE BUTTONS
+----------------------------------------------------------------------
+local updateBtn = main:addButton({
+    x = LAYOUT.sideButtons.update.x,
+    y = LAYOUT.sideButtons.update.y,
+    width = LAYOUT.sideButtons.update.w,
+    height = LAYOUT.sideButtons.update.h,
+    text = "Update",
+})
 
--- +z: y center 17.5 (aligned with SW/SE), same x.
-local maxZIn = labeledInput(11, 16, "max Z", nil, 4)
+local uploadBtn = main:addButton({
+    x = LAYOUT.sideButtons.upload.x,
+    y = LAYOUT.sideButtons.upload.y,
+    width = LAYOUT.sideButtons.upload.w,
+    height = LAYOUT.sideButtons.upload.h,
+    text = "Upload",
+})
 
--- Y cells: horizontally centered between NE/SE right edge (x=20) and
--- Update left edge (x=40) -> center x=30. Input x=28 width 5 -> center 30.
--- y: centered between NE (8.5) and +x (13.5) -> 11; and +x (13.5) and
--- SE (17.5) -> 15.5. 1-row rounding: input rows 11 and 15.
-main:addLabel({ x = 28, y = 10, width = 5, height = 1, text = "max Y" })
-local maxYIn = main:addInput({ x = 28, y = 11, width = inputW, height = 1, text = "" })
+local unloadBtn = main:addButton({
+    x = LAYOUT.sideButtons.setUnload.x,
+    y = LAYOUT.sideButtons.setUnload.y,
+    width = LAYOUT.sideButtons.setUnload.w,
+    height = LAYOUT.sideButtons.setUnload.h,
+    text = "Set Unload",
+})
 
-main:addLabel({ x = 28, y = 14, width = 5, height = 1, text = "min Y" })
-local minYIn = main:addInput({ x = 28, y = 15, width = inputW, height = 1, text = "" })
+----------------------------------------------------------------------
+-- UNLOAD POINT SECTION
+----------------------------------------------------------------------
+main:addLabel({
+    x = 2, y = 20,
+    text = "Unload point",
+    foreground = colors.yellow,
+})
 
-local updateBtn = main:addButton({ x = 40, y = 5, width = 10, text = "Update" })
+local function rowInput(cfg, label, default)
+    main:addLabel({
+        x = cfg.x, y = cfg.y,
+        width = #label, height = 1,
+        text = label,
+    })
+    return main:addInput({
+        x = cfg.x + #label + 1,
+        y = cfg.y,
+        width = cfg.w, height = 1,
+        text = default or "",
+    })
+end
 
+local unloadXIn = rowInput(LAYOUT.unloadInputs.X, "X")
+local unloadYIn = rowInput(LAYOUT.unloadInputs.Y, "Y")
+local unloadZIn = rowInput(LAYOUT.unloadInputs.Z, "Z")
+
+----------------------------------------------------------------------
+-- UNLOAD DIRECTION SECTION
+----------------------------------------------------------------------
+main:addLabel({
+    x = 2, y = 23,
+    text = "Unload direction",
+    foreground = colors.yellow,
+})
+
+local dirCurrent = "down"
+
+local function addDirChoice(name, cfg, isDefault)
+    return main:addButton({
+        x = cfg.x, y = cfg.y,
+        width = cfg.w, height = cfg.h,
+        text = name,
+        background = isDefault and colors.lime or colors.gray,
+    })
+end
+
+local forwardB = addDirChoice("forward", LAYOUT.unloadDirButtons.forward, false)
+local upB      = addDirChoice("up",      LAYOUT.unloadDirButtons.up,      false)
+local downB    = addDirChoice("down",    LAYOUT.unloadDirButtons.down,    true)
+
+local function setDirButtons(active)
+    forwardB.background = (active == "forward") and colors.lime or colors.gray
+    upB.background      = (active == "up")      and colors.lime or colors.gray
+    downB.background    = (active == "down")    and colors.lime or colors.gray
+end
+
+forwardB:onClick(function()
+    dirCurrent = "forward"; setDirButtons("forward")
+end)
+upB:onClick(function()
+    dirCurrent = "up"; setDirButtons("up")
+end)
+downB:onClick(function()
+    dirCurrent = "down"; setDirButtons("down")
+end)
+
+----------------------------------------------------------------------
+-- OUTPUT BOX
+----------------------------------------------------------------------
+local outBox = main:addTextBox({
+    x = LAYOUT.outBox.x,
+    y = LAYOUT.outBox.y,
+    width = LAYOUT.outBox.w,
+    height = LAYOUT.outBox.h,
+    background = colors.black,
+    foreground = colors.white,
+    text = "Ready.",
+})
+
+----------------------------------------------------------------------
+-- LOGIC
+----------------------------------------------------------------------
 updateBtn:onClick(function()
     outBox.text = "Updating from GitHub..."
     shell.run("wget", "run", BOOTSTRAP_URL)
@@ -92,63 +235,11 @@ local function captureCorner(which)
     end
     outBox.text = which .. ": X=" .. gx .. " Z=" .. gz
 end
+
 nwB:onClick(function() captureCorner("NW") end)
 neB:onClick(function() captureCorner("NE") end)
 swB:onClick(function() captureCorner("SW") end)
 seB:onClick(function() captureCorner("SE") end)
-
-----------------------------------------------------------------------
--- Unload section: single horizontal row of X/Y/Z inputs + Unload +
--- Upload, plus a horizontal row of direction buttons. Placed below the
--- 4x3 quarry box (ends ~y=18) and above the fixed Ready box at y=27.
-----------------------------------------------------------------------
-
-main:addLabel({ x = 2, y = 20, text = "Unload point", foreground = colors.yellow })
-
--- Label + input on the same line. Returns the input widget.
-local function rowInput(x, y, label, w, default)
-    main:addLabel({ x = x, y = y, width = #label, height = 1, text = label })
-    return main:addInput({
-        x = x + #label + 1, y = y,
-        width = w, height = 1,
-        text = default or "",
-    })
-end
-
--- One horizontal row: X [in]  Y [in]  Z [in]  [Unload]  [Upload]
-local unloadXIn = rowInput(2,  21, "X", 4)
-local unloadYIn = rowInput(9,  21, "Y", 4)
-local unloadZIn = rowInput(16, 21, "Z", 4)
-
-local unloadBtn = main:addButton({
-    x = 40, y = 21, width = 10,
-    text = "Set Unload",
-})
-local uploadBtn = main:addButton({
-    x = 40, y = 13, width = 10,
-    text = "Upload",
-})
-
--- Direction label, then three direction buttons on ONE horizontal row.
-main:addLabel({ x = 2, y = 23, text = "Unload direction", foreground = colors.yellow })
-
-local dirCurrent = "down"
-local forwardB = main:addButton({ x = 2,  y = 24, width = 10, height = 2, text = "forward", background = colors.gray })
-local upB      = main:addButton({ x = 13, y = 24, width = 10, height = 2, text = "up",      background = colors.gray })
-local downB    = main:addButton({ x = 24, y = 24, width = 10, height = 2, text = "down",    background = colors.lime })
-
-forwardB:onClick(function()
-    dirCurrent = "forward"
-    forwardB.background = colors.lime; upB.background = colors.gray; downB.background = colors.gray
-end)
-upB:onClick(function()
-    dirCurrent = "up"
-    upB.background = colors.lime; forwardB.background = colors.gray; downB.background = colors.gray
-end)
-downB:onClick(function()
-    dirCurrent = "down"
-    downB.background = colors.lime; forwardB.background = colors.gray; upB.background = colors.gray
-end)
 
 unloadBtn:onClick(function()
     local gx, gy, gz = gps.locate(2)
