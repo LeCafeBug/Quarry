@@ -243,32 +243,37 @@ end
 local cfg0 = state.config or {}
 local up0 = cfg0.unloadPoint or {}
 
-local buttonsY = 13
-local outputY = 15
+local buttonsY = 16
+local outputY = 17
 local outputHeight = math.max(2, screenH - outputY - 1)
 local output = setupTab:addTextBox({
     x = 2, y = outputY, width = screenW - 4, height = outputHeight,
-    background = colors.black, foreground = colors.white, text = "",
+    background = colors.black, foreground = colors.white, text = "Ready.",
 })
+
+local function logOutput(widget, text)
+    widget.text = (widget.text ~= "" and (widget.text .. "\n") or "") .. text
+end
 
 setupTab:addLabel({ x = 2, y = 1, text = "Quarry bounds", foreground = colors.yellow })
 local function cornerBtn(x, y, text)
-    local b = setupTab:addButton({ x = x, y = y, width = 6, height = 2, text = text })
+    local b = setupTab:addButton({ x = x, y = y, width = 5, height = 2, text = text })
     b:onClick(function() logOutput(output, "Use pocket computer to capture " .. text) end)
     return b
 end
 local nwBtn = cornerBtn(2, 2, "NW")
-local neBtn = cornerBtn(21, 2, "NE")
+local neBtn = cornerBtn(20, 2, "NE")
 local swBtn = cornerBtn(2, 5, "SW")
-local seBtn = cornerBtn(21, 5, "SE")
+local seBtn = cornerBtn(20, 5, "SE")
 
-local minZIn = labeledInput(setupTab, 9, 2, "min Z", 5, 5, cfg0.minZ or 0)
-local maxZIn = labeledInput(setupTab, 9, 6, "max Z", 5, 5, cfg0.maxZ or 0)
+local minZIn = labeledInput(setupTab, 8, 2, "min Z", 5, 5, cfg0.minZ or 0)
+local maxZIn = labeledInput(setupTab, 8, 6, "max Z", 5, 5, cfg0.maxZ or 0)
 local minXIn = labeledInput(setupTab, 2, 4, "min X", 5, 5, cfg0.minX or 0)
 local maxXIn = labeledInput(setupTab, 14, 4, "max X", 5, 5, cfg0.maxX or 0)
-local maxYIn = labeledInput(setupTab, 27, 2, "max Y", 5, 5, cfg0.maxY or 0)
-local minYIn = labeledInput(setupTab, 27, 4, "min Y", 5, 5, cfg0.minY or 0)
-setupTab:addLabel({ x = 2, y = 8, text = "Use pocket computer for corner and unload capture", foreground = colors.lightGray })
+local maxYIn = labeledInput(setupTab, 26, 2, "max Y", 5, 5, cfg0.maxY or 0)
+local minYIn = labeledInput(setupTab, 26, 4, "min Y", 5, 5, cfg0.minY or 0)
+setupTab:addLabel({ x = 2, y = 8, width = 34, height = 1,
+    text = "Use pocket for corners & unload", foreground = colors.lightGray })
 
 setupTab:addLabel({ x = 2, y = 9, text = "Job settings", foreground = colors.yellow })
 local workerCountIn = labeledInput(setupTab, 2, 10, "workers", 7, 4, cfg0.workerCount or #registeredWorkerIds())
@@ -324,8 +329,8 @@ local function choiceGroup(parent, x, y, label, choices, current)
     }
 end
 
-local directionGroup = choiceGroup(setupTab, rightX, 5, "Unload direction", { "forward", "up", "down" }, up0.direction)
-local liquidGroup = choiceGroup(setupTab, rightX, 9, "Liquid policy",
+local directionGroup = choiceGroup(setupTab, rightX, 6, "Unload dir", { "forward", "up", "down" }, up0.direction)
+local liquidGroup = choiceGroup(setupTab, rightX, 11, "Liquid policy",
     { "STOP_AT_LIQUID", "BLOCK_LIQUID", "ALLOW_LIQUID" }, cfg0.liquidPolicy)
 
 -- Output area + action buttons, below all the form content above
@@ -333,10 +338,6 @@ local liquidGroup = choiceGroup(setupTab, rightX, 9, "Liquid policy",
 -- button). Anchored from the top, not from screenH, so it can never
 -- overlap the form regardless of actual screen size; it just gets
 -- more/less breathing room on taller/shorter screens.
-
-local function logOutput(widget, text)
-    widget.text = (widget.text ~= "" and (widget.text .. "\n") or "") .. text
-end
 
 local function readConfigFromForm()
     local depotPoint = nil
@@ -396,10 +397,10 @@ local function applyPendingPocketConfig()
     saveState()
 end
 
-local saveBtn = setupTab:addButton({ x = 2, y = buttonsY, width = 10, text = "Save" })
-local validateBtn = setupTab:addButton({ x = 13, y = buttonsY, width = 10, text = "Validate" })
-local partitionBtn = setupTab:addButton({ x = 24, y = buttonsY, width = 10, text = "Partition" })
-local dryrunBtn = setupTab:addButton({ x = 35, y = buttonsY, width = 10, text = "Dry Run" })
+local saveBtn = setupTab:addButton({ x = 2, y = buttonsY, width = 10, height = 1, text = "Save" })
+local validateBtn = setupTab:addButton({ x = 13, y = buttonsY, width = 10, height = 1, text = "Validate" })
+local partitionBtn = setupTab:addButton({ x = 24, y = buttonsY, width = 10, height = 1, text = "Partition" })
+local dryrunBtn = setupTab:addButton({ x = 35, y = buttonsY, width = 10, height = 1, text = "Dry Run" })
 
 saveBtn:onClick(function()
     local cfg = readConfigFromForm()
@@ -769,25 +770,33 @@ end)
 ----------------------------------------------------------------------
 local BOOTSTRAP_URL = "https://raw.githubusercontent.com/LeCafeBug/Quarry/main/bootstrap.lua"
 
-local helpOutput = helpTab:addTextBox({
-    x = 2, y = 12, width = screenW - 4, height = math.max(3, screenH - 14),
-    background = colors.black, foreground = colors.white,
-    text = "QUICK SETUP\n"
-        .. "1. Setup: bounds, workers, fuel, unload point (air above chest, dir down), liquid policy. Save, Validate, Partition.\n"
-        .. "2. Place turtles at home blocks with coal. Homes tab: select worker, facing, Set Home.\n"
-        .. "3. Deploy tab: Deploy, then Start.\n"
-        .. "4. Status tab: monitor, Pause/Resume/Cancel/ESTOP.\n"
-        .. "Pocket computer: run pocket.lua on a wireless pocket computer to capture either 2 NW/NE/SW/SE corners and unload chest, then Upload.\n"
-        .. "Reset wipes master_state and all turtle state files. Update pulls latest code from GitHub (username: LeCafeBug).",
-})
-
 local helpResetBtn = helpTab:addButton({
-    x = 2, y = 10, width = 14, text = "Reset Session",
+    x = 2, y = 2, width = 14, height = 1, text = "Reset Session",
     background = colors.red, foreground = colors.white,
 })
 local helpUpdateBtn = helpTab:addButton({
-    x = 17, y = 10, width = 14, text = "Update Files",
+    x = 17, y = 2, width = 14, height = 1, text = "Update Files",
     background = colors.blue, foreground = colors.white,
+})
+
+local helpLines = {
+    "QUICK SETUP",
+    "1. Setup: bounds, workers, fuel, unload point (air above",
+    "   chest, dir down), liquid policy. Save, Validate, Partition.",
+    "2. Place turtles at home blocks with coal.",
+    "   Homes tab: select worker, facing, Set Home.",
+    "3. Deploy tab: Deploy, then Start.",
+    "4. Status tab: monitor, Pause/Resume/Cancel/ESTOP.",
+    "Pocket computer: run pocket.lua on a wireless pocket",
+    "computer to capture NW/NE/SW/SE corners and unload chest,",
+    "then Upload.",
+    "Reset wipes master_state and all turtle state files.",
+    "Update pulls latest code from GitHub (username: LeCafeBug).",
+}
+local helpOutput = helpTab:addTextBox({
+    x = 2, y = 4, width = screenW - 4, height = math.max(3, screenH - 5),
+    background = colors.black, foreground = colors.white,
+    text = table.concat(helpLines, "\n"),
 })
 
 helpResetBtn:onClick(function()
