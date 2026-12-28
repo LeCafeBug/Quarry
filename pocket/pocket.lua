@@ -29,10 +29,10 @@ local LAYOUT = {
         SE = { x = 20, y = 15, w = 5, h = 3 },
     },
     quarryInputs = {
-        minX = { x = 6,  y = 12, w = 7 },
-        maxX = { x = 20, y = 12, w = 7 },
-        minZ = { x = 12, y = 6,  w = 7 },
-        maxZ = { x = 12, y = 18, w = 7 },
+        minX = { x = 3,  y = 6, w = 7 },
+        maxX = { x = 18, y = 6, w = 7 },
+        minZ = { x = 10, y = 3,  w = 7 },
+        maxZ = { x = 10, y = 15, w = 7 },
     },
     yInputs = {
         maxY = { x = 28, y = 11, w = 7 },
