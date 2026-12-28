@@ -252,13 +252,6 @@ end
 local cfg0 = state.config or {}
 local up0 = cfg0.unloadPoint or {}
 
-local outputY = 27
-local outputHeight = math.max(2, screenH - outputY - 1)
-local output = setupTab:addTextBox({
-    x = 2, y = outputY, width = screenW - 4, height = outputHeight,
-    background = colors.black, foreground = colors.white, text = "Ready.",
-})
-
 local function logOutput(widget, text)
     widget.text = (widget.text ~= "" and (widget.text .. "\n") or "") .. text
 end
@@ -281,31 +274,73 @@ end
 
 setupTab:addLabel({ x = 2, y = 1, text = "Quarry bounds", foreground = colors.yellow })
 
-local function cornerBtn(x, y, text)
-    local b = setupTab:addButton({ x = x, y = y, width = 6, text = text })
-    b:onClick(function() logOutput(output, "Use pocket computer to capture " .. text) end)
-    return b
-end
-local nwBtn = cornerBtn(2, 2, "NW")
-local neBtn = cornerBtn(24, 2, "NE")
-local swBtn = cornerBtn(2, 9, "SW")
-local seBtn = cornerBtn(24, 9, "SE")
+-- 4x3 quarry-bounds grid: 44x33, cells 11x11.
+local QB_X, QB_Y = 2, 2
+local QB_W, QB_H = 44, 33
+local CW, CH = 11, 11
 
-local minZIn = labeledTop(setupTab, 11, 2, "min Z", 6, cfg0.minZ or 0)   
-local maxYIn = labeledTop(setupTab, 34, 2, "max Y", 6, cfg0.maxY or 0)
-local minXIn = labeledTop(setupTab, 2, 7, "min X", 6, cfg0.minX or 0)
-local maxXIn = labeledTop(setupTab, 24, 7, "max X", 6, cfg0.maxX or 0)   
-local maxZIn = labeledTop(setupTab, 11, 9, "max Z", 6, cfg0.maxZ or 0)  
-local minYIn = labeledTop(setupTab, 34, 9, "min Y", 6, cfg0.minY or 0) 
+local function qx(c) return QB_X + c * CW end
+local function qy(r) return QB_Y + r * CH end
+
+local function cellInput(c, r, label, default)
+    return inlineInput(setupTab, qx(c), qy(r) + 2, label, 4, default)
+end
+
+local function cellButton(c, r, text)
+    return setupTab:addButton({
+        x = qx(c) + 1,
+        y = qy(r) + 4,
+        width = CW - 2,
+        height = 3,
+        text = text,
+    })
+end
+
+local nwBtn = cellButton(0, 0, "NW")
+local neBtn = cellButton(2, 0, "NE")
+local swBtn = cellButton(0, 2, "SW")
+local seBtn = cellButton(2, 2, "SE")
+
+local minZIn = cellInput(1, 0, "min Z", cfg0.minZ or 0)
+local minXIn = cellInput(0, 1, "min X", cfg0.minX or 0)
+local maxXIn = cellInput(2, 1, "max X", cfg0.maxX or 0)
+local maxZIn = cellInput(1, 2, "max Z", cfg0.maxZ or 0)
+
+-- Y values sit in the fourth column, vertically between the rows.
+local maxYIn = inlineInput(setupTab, qx(3), qy(0) + CH - 2, "max Y", 4, cfg0.maxY or 0)
+local minYIn = inlineInput(setupTab, qx(3), qy(1) + CH - 2, "min Y", 4, cfg0.minY or 0)
+
 
 setupTab:addLabel({ x = 2, y = 12, width = 42, height = 1,
     text = "Use pocket for corners & unload", foreground = colors.lightGray })
 
 setupTab:addLabel({ x = 2, y = 13, text = "Job settings", foreground = colors.yellow })
-local workerCountIn = inlineInput(setupTab, 2, 14, "workers", 5, cfg0.workerCount or #registeredWorkerIds())
-local fuelReserveIn = inlineInput(setupTab, 16, 14, "fuel", 5, cfg0.fuelReserve or 200)
-local invThreshIn = inlineInput(setupTab, 2, 15, "inv %", 5, cfg0.inventoryReturnThreshold or 0.9)
-local cleanupCheckbox = setupTab:addCheckbox({ x = 16, y = 15, text = "cleanup pass", checked = cfg0.cleanupPass or false })
+
+local jobX, jobX2 = rightX, rightX + 7
+
+setupTab:addLabel({ x = jobX, y = 27, width = 7, height = 1, text = "workers" })
+local workerCountIn = setupTab:addInput({
+    x = jobX, y = 28, width = 5, height = 1,
+    text = tostring(cfg0.workerCount or #registeredWorkerIds()),
+})
+
+setupTab:addLabel({ x = jobX2, y = 27, width = 5, height = 1, text = "fuel" })
+local fuelReserveIn = setupTab:addInput({
+    x = jobX2, y = 28, width = 5, height = 1,
+    text = tostring(cfg0.fuelReserve or 200),
+})
+
+setupTab:addLabel({ x = jobX, y = 29, width = 7, height = 1, text = "inv %" })
+local invThreshIn = setupTab:addInput({
+    x = jobX, y = 30, width = 5, height = 1,
+    text = tostring(cfg0.inventoryReturnThreshold or 0.9),
+})
+
+local cleanupCheckbox = setupTab:addCheckbox({
+    x = jobX2, y = 29,
+    text = "cleanup",
+    checked = cfg0.cleanupPass or false,
+})
 
 local rightX = 46
 setupTab:addLabel({ x = rightX, y = 1, text = "Unload point", foreground = colors.yellow })
@@ -422,11 +457,18 @@ local function applyPendingPocketConfig()
     saveState()
 end
 
-local buttonsY = 18
+local buttonsY = 36
 local saveBtn = setupTab:addButton({ x = 2, y = buttonsY, width = 10, text = "Save" })
 local validateBtn = setupTab:addButton({ x = 13, y = buttonsY, width = 10, text = "Validate" })
 local partitionBtn = setupTab:addButton({ x = 24, y = buttonsY, width = 10, text = "Partition" })
 local dryrunBtn = setupTab:addButton({ x = 35, y = buttonsY, width = 10, text = "Dry Run" })
+
+local outputY = 38
+local outputHeight = math.max(2, screenH - outputY - 1)
+local output = setupTab:addTextBox({
+    x = 2, y = outputY, width = screenW - 4, height = outputHeight,
+    background = colors.black, foreground = colors.white, text = "Ready.",
+})
 
 saveBtn:onClick(function()
     local cfg = readConfigFromForm()

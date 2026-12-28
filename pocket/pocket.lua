@@ -30,17 +30,58 @@ end
 
 main:addLabel({ x = 2, y = 2, text = "Quarry bounds", foreground = colors.yellow })
 
-local nwB = main:addButton({ x = 2, y = 5, width = 5, text = "NW" })
-local neB = main:addButton({ x = 16, y = 5, width = 5, text = "NE" })
-local swB = main:addButton({ x = 2, y = 10, width = 5, text = "SW" })
-local seB = main:addButton({ x = 16, y = 10, width = 5, text = "SE" })
+-- 4x3 quarry-bounds grid: 24x18, cells 6x6.
+-- Fits above the fixed Ready box at y=27.
+local QB_X, QB_Y = 2, 2
+local CW, CH = 6, 6
 
-local minZIn = topInput(9, 5, "min Z", 5)
-local maxYIn = topInput(24, 5, "max Y", 5)
-local minXIn = topInput(2, 8, "min X", 5)
-local maxXIn = topInput(10, 8, "max X", 5)
-local maxZIn = topInput(9, 10, "max Z", 5)
-local minYIn = topInput(24, 10, "min Y", 5)
+local function px(c) return QB_X + c * CW end
+local function py(r) return QB_Y + r * CH end
+
+local function cellInput(c, r, label, default)
+    main:addLabel({
+        x = px(c), y = py(r),
+        width = CW, height = 1,
+        text = label,
+    })
+    return main:addInput({
+        x = px(c), y = py(r) + 2,
+        width = CW - 1, height = 1,
+        text = default or "",
+    })
+end
+
+local function cellButton(c, r, text)
+    return main:addButton({
+        x = px(c) + 1,
+        y = py(r) + 1,
+        width = CW - 2,
+        height = 3,
+        text = text,
+    })
+end
+
+local nwB = cellButton(0, 0, "NW")
+local neB = cellButton(2, 0, "NE")
+local swB = cellButton(0, 2, "SW")
+local seB = cellButton(2, 2, "SE")
+local minZIn = cellInput(1, 0, "min Z")
+local minXIn = cellInput(0, 1, "min X")
+local maxXIn = cellInput(2, 1, "max X")
+local maxZIn = cellInput(1, 2, "max Z")
+
+-- Y values sit in column 3, vertically between the rows.
+main:addLabel({ x = px(3), y = py(0) + CH - 2, width = CW, height = 1, text = "max Y" })
+local maxYIn = main:addInput({
+    x = px(3), y = py(0) + CH - 1,
+    width = CW - 1, height = 1, text = "",
+})
+
+main:addLabel({ x = px(3), y = py(1) + CH - 2, width = CW, height = 1, text = "min Y" })
+local minYIn = main:addInput({
+    x = px(3), y = py(1) + CH - 1,
+    width = CW - 1, height = 1, text = "",
+})
 
 local updateBtn = main:addButton({ x = 40, y = 5, width = 10, text = "Update" })
 
@@ -64,18 +105,46 @@ neB:onClick(function() captureCorner("NE") end)
 swB:onClick(function() captureCorner("SW") end)
 seB:onClick(function() captureCorner("SE") end)
 
-main:addLabel({ x = 2, y = 14, text = "Unload point", foreground = colors.yellow })
-local unloadXIn = topInput(2, 15, "X", 5)
-local unloadYIn = topInput(9, 15, "Y", 5)
-local unloadZIn = topInput(16, 15, "Z", 5)
+----------------------------------------------------------------------
+-- Unload section: single horizontal row of X/Y/Z inputs + Unload +
+-- Upload, plus a horizontal row of direction buttons. Placed below the
+-- 4x3 quarry box (ends ~y=18) and above the fixed Ready box at y=27.
+----------------------------------------------------------------------
 
-local unloadBtn = main:addButton({ x = 24, y = 14, width = 12, text = "Unload Cord" })
+main:addLabel({ x = 2, y = 20, text = "Unload point", foreground = colors.yellow })
+
+-- Label + input on the same line. Returns the input widget.
+local function rowInput(x, y, label, w, default)
+    main:addLabel({ x = x, y = y, width = #label, height = 1, text = label })
+    return main:addInput({
+        x = x + #label + 1, y = y,
+        width = w, height = 1,
+        text = default or "",
+    })
+end
+
+-- One horizontal row: X [in]  Y [in]  Z [in]  [Unload]  [Upload]
+local unloadXIn = rowInput(2,  21, "X", 4)
+local unloadYIn = rowInput(9,  21, "Y", 4)
+local unloadZIn = rowInput(16, 21, "Z", 4)
+
+local unloadBtn = main:addButton({
+    x = 23, y = 21, width = 10, height = 2,
+    text = "Unload",
+})
+local uploadBtn = main:addButton({
+    x = 34, y = 21, width = 10, height = 2,
+    text = "Upload",
+})
+
+-- Direction label, then three direction buttons on ONE horizontal row.
+main:addLabel({ x = 2, y = 23, text = "Unload direction", foreground = colors.yellow })
 
 local dirCurrent = "down"
-main:addLabel({ x = 2, y = 18, text = "Unload direction", foreground = colors.yellow })
-local forwardB = main:addButton({ x = 2, y = 19, width = 10, height = 2, text = "forward", background = colors.gray })
-local upB = main:addButton({ x = 2, y = 21, width = 10, height = 2, text = "up", background = colors.gray })
-local downB = main:addButton({ x = 2, y = 23, width = 10, height = 2, text = "down", background = colors.lime })
+local forwardB = main:addButton({ x = 2,  y = 24, width = 10, height = 2, text = "forward", background = colors.gray })
+local upB      = main:addButton({ x = 13, y = 24, width = 10, height = 2, text = "up",      background = colors.gray })
+local downB    = main:addButton({ x = 24, y = 24, width = 10, height = 2, text = "down",    background = colors.lime })
+
 forwardB:onClick(function()
     dirCurrent = "forward"
     forwardB.background = colors.lime; upB.background = colors.gray; downB.background = colors.gray
@@ -101,7 +170,6 @@ unloadBtn:onClick(function()
     end
 end)
 
-local uploadBtn = main:addButton({ x = 40, y = 14, width = 10, text = "Upload" })
 uploadBtn:onClick(function()
     local payload = {
         minX = tonumber(minXIn.text), maxX = tonumber(maxXIn.text),
