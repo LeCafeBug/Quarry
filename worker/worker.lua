@@ -283,7 +283,10 @@ local function handleControlMessage(ctx, from, msg)
         end
         checkpoint(ctx)
         return true
-
+    
+    elseif msg.type == protocol.TYPES.DISCOVER then
+        ctx.comm:broadcast(protocol.TYPES.REGISTER, { computerId = ctx.selfId, label = os.getComputerLabel() })
+        return true
     elseif msg.type == protocol.TYPES.STATUS then
         ctx.comm:sendFireAndForget(from, protocol.TYPES.STATUS, progressPayload(ctx))
         return true
@@ -368,14 +371,13 @@ function steps.REGISTERING(ctx)
         ctx.log:info("registered with master", { masterId = from })
         ctx.sm:transition("WAITING_FOR_JOB", "registered")
     else
-        sleep(2)
+        sleep(5)
     end
 end
 
 function steps.WAITING_FOR_JOB(ctx)
-    local from, msg = ctx.comm:pull(5)
+    local from, msg = ctx.comm:pull()
     if msg then
-        if handleControlMessage(ctx, from, msg) then return end
         if msg.type == protocol.TYPES.JOB_ASSIGN then
             local ok, jobErrs = validation.validateJob(msg.payload, ctx.selfId)
             if ok then
@@ -386,9 +388,9 @@ function steps.WAITING_FOR_JOB(ctx)
             else
                 ctx.log:error("rejected malformed job assignment", { error = table.concat(jobErrs, "; ") })
             end
+            return
         end
-    else
-        ctx.comm:broadcast(protocol.TYPES.REGISTER, { computerId = ctx.selfId, label = os.getComputerLabel() })
+        handleControlMessage(ctx, from, msg)
     end
 end
 

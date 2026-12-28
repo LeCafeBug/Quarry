@@ -521,9 +521,14 @@ end
 
 local function handleMessage(from, msg)
     if msg.type == protocol.TYPES.REGISTER then
+        local isNew = not state.workers[from]
         touchWorker(from, msg.payload and msg.payload.label)
         comm:sendAck(from, msg)
-        log:info("worker registered", { workerId = from })
+        if isNew then
+            log:info("worker registered", { workerId = from })
+        else
+            log:verbose("worker re-registered", { workerId = from })
+        end
     elseif msg.type == protocol.TYPES.HEARTBEAT or msg.type == protocol.TYPES.STATUS then
         touchWorker(from)
         state.workers[from].last = msg.payload
@@ -548,15 +553,18 @@ end
 
 local function checkHeartbeatTimeouts()
     local now = os.clock()
+    local idleStatuses = { REGISTERED = true, WAITING_FOR_JOB = true, AT_HOME = true, COMPLETED = true }
     for id, w in pairs(state.workers) do
-        if w.lastSeen and (now - w.lastSeen) > HEARTBEAT_TIMEOUT then
-            w.misses = (w.misses or 0) + 1
-            w.lastSeen = now -- avoid re-counting the same silence window repeatedly
-            if w.misses >= HEARTBEAT_MISSES_DEAD then
-                if w.status ~= "UNRESPONSIVE" then
-                    log:warn("worker unresponsive", { workerId = id, misses = w.misses })
+        if not (w.status and idleStatuses[w.status]) then
+            if w.lastSeen and (now - w.lastSeen) > HEARTBEAT_TIMEOUT then
+                w.misses = (w.misses or 0) + 1
+                w.lastSeen = now
+                if w.misses >= HEARTBEAT_MISSES_DEAD then
+                    if w.status ~= "UNRESPONSIVE" then
+                        log:warn("worker unresponsive", { workerId = id, misses = w.misses })
+                    end
+                    w.status = "UNRESPONSIVE"
                 end
-                w.status = "UNRESPONSIVE"
             end
         end
     end
@@ -575,13 +583,9 @@ end
 ----------------------------------------------------------------------
 
 loadState()
+comm:broadcast(protocol.TYPES.DISCOVER, {})
 log:info("master starting", { selfId = selfId })
 
--- Test-only hook (see tests/test_master_integration.lua): exposes the
--- otherwise-local `commands`/`state`/`handleMessage` so a test can
--- drive the command flow and background message handling directly,
--- without needing a real interactive terminal or the parallel event
--- loop. Always nil in real deployment.
 if _G.__QUARRY_TEST_MODE then
     _G.__QUARRY_DEBUG_MASTER = { commands = commands, state = state, handleMessage = handleMessage, comm = comm }
 else

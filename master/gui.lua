@@ -102,6 +102,7 @@ local function registeredWorkerIds()
 end
 
 loadState()
+comm:broadcast(protocol.TYPES.DISCOVER, {})
 log:info("gui master starting", { selfId = selfId })
 
 ----------------------------------------------------------------------
@@ -116,10 +117,15 @@ local function touchWorker(id, label)
 end
 
 local function handleMessage(from, msg)
-    if msg.type == protocol.TYPES.REGISTER then
-        touchWorker(from, msg.payload and msg.payload.label)
-        comm:sendAck(from, msg)
+   if msg.type == protocol.TYPES.REGISTER then
+    local isNew = not state.workers[from]
+    touchWorker(from, msg.payload and msg.payload.label)
+    comm:sendAck(from, msg)
+    if isNew then
         log:info("worker registered", { workerId = from })
+    else
+        log:verbose("worker re-registered", { workerId = from })
+    end
     elseif msg.type == protocol.TYPES.HEARTBEAT or msg.type == protocol.TYPES.STATUS then
         touchWorker(from)
         state.workers[from].last = msg.payload
@@ -148,15 +154,18 @@ end
 
 local function checkHeartbeatTimeouts()
     local now = os.clock()
+    local idleStatuses = { REGISTERED = true, WAITING_FOR_JOB = true, AT_HOME = true, COMPLETED = true }
     for id, w in pairs(state.workers) do
-        if w.lastSeen and (now - w.lastSeen) > HEARTBEAT_TIMEOUT then
-            w.misses = (w.misses or 0) + 1
-            w.lastSeen = now
-            if w.misses >= HEARTBEAT_MISSES_DEAD then
-                if w.status ~= "UNRESPONSIVE" then
-                    log:warn("worker unresponsive", { workerId = id, misses = w.misses })
+        if not (w.status and idleStatuses[w.status]) then
+            if w.lastSeen and (now - w.lastSeen) > HEARTBEAT_TIMEOUT then
+                w.misses = (w.misses or 0) + 1
+                w.lastSeen = now
+                if w.misses >= HEARTBEAT_MISSES_DEAD then
+                    if w.status ~= "UNRESPONSIVE" then
+                        log:warn("worker unresponsive", { workerId = id, misses = w.misses })
+                    end
+                    w.status = "UNRESPONSIVE"
                 end
-                w.status = "UNRESPONSIVE"
             end
         end
     end
@@ -243,8 +252,7 @@ end
 local cfg0 = state.config or {}
 local up0 = cfg0.unloadPoint or {}
 
-local buttonsY = 16
-local outputY = 17
+local outputY = 27
 local outputHeight = math.max(2, screenH - outputY - 1)
 local output = setupTab:addTextBox({
     x = 2, y = outputY, width = screenW - 4, height = outputHeight,
@@ -255,37 +263,55 @@ local function logOutput(widget, text)
     widget.text = (widget.text ~= "" and (widget.text .. "\n") or "") .. text
 end
 
+local function labeledTop(parent, x, y, labelText, inputWidth, default)
+    parent:addLabel({ x = x, y = y, width = inputWidth, height = 1, text = labelText })
+    return parent:addInput({
+        x = x, y = y + 1, width = inputWidth, height = 1,
+        text = default ~= nil and tostring(default) or "",
+    })
+end
+
+local function inlineInput(parent, x, y, labelText, inputWidth, default)
+    parent:addLabel({ x = x, y = y, width = #labelText, height = 1, text = labelText })
+    return parent:addInput({
+        x = x + #labelText + 1, y = y, width = inputWidth, height = 1,
+        text = default ~= nil and tostring(default) or "",
+    })
+end
+
 setupTab:addLabel({ x = 2, y = 1, text = "Quarry bounds", foreground = colors.yellow })
+
 local function cornerBtn(x, y, text)
-    local b = setupTab:addButton({ x = x, y = y, width = 5, height = 2, text = text })
+    local b = setupTab:addButton({ x = x, y = y, width = 6, text = text })
     b:onClick(function() logOutput(output, "Use pocket computer to capture " .. text) end)
     return b
 end
 local nwBtn = cornerBtn(2, 2, "NW")
-local neBtn = cornerBtn(20, 2, "NE")
-local swBtn = cornerBtn(2, 5, "SW")
-local seBtn = cornerBtn(20, 5, "SE")
+local neBtn = cornerBtn(24, 2, "NE")
+local swBtn = cornerBtn(2, 7, "SW")
+local seBtn = cornerBtn(24, 7, "SE")
 
-local minZIn = labeledInput(setupTab, 8, 2, "min Z", 5, 5, cfg0.minZ or 0)
-local maxZIn = labeledInput(setupTab, 8, 6, "max Z", 5, 5, cfg0.maxZ or 0)
-local minXIn = labeledInput(setupTab, 2, 4, "min X", 5, 5, cfg0.minX or 0)
-local maxXIn = labeledInput(setupTab, 14, 4, "max X", 5, 5, cfg0.maxX or 0)
-local maxYIn = labeledInput(setupTab, 26, 2, "max Y", 5, 5, cfg0.maxY or 0)
-local minYIn = labeledInput(setupTab, 26, 4, "min Y", 5, 5, cfg0.minY or 0)
-setupTab:addLabel({ x = 2, y = 8, width = 34, height = 1,
+local minZIn = labeledTop(setupTab, 10, 2, "min Z", 6, cfg0.minZ or 0)
+local maxYIn = labeledTop(setupTab, 34, 2, "max Y", 6, cfg0.maxY or 0)
+local minXIn = labeledTop(setupTab, 2, 5, "min X", 6, cfg0.minX or 0)
+local maxXIn = labeledTop(setupTab, 12, 5, "max X", 6, cfg0.maxX or 0)
+local maxZIn = labeledTop(setupTab, 10, 7, "max Z", 6, cfg0.maxZ or 0)
+local minYIn = labeledTop(setupTab, 34, 7, "min Y", 6, cfg0.minY or 0)
+
+setupTab:addLabel({ x = 2, y = 10, width = 42, height = 1,
     text = "Use pocket for corners & unload", foreground = colors.lightGray })
 
-setupTab:addLabel({ x = 2, y = 9, text = "Job settings", foreground = colors.yellow })
-local workerCountIn = labeledInput(setupTab, 2, 10, "workers", 7, 4, cfg0.workerCount or #registeredWorkerIds())
-local fuelReserveIn = labeledInput(setupTab, 15, 10, "fuel", 4, 5, cfg0.fuelReserve or 200)
-local invThreshIn = labeledInput(setupTab, 26, 10, "inv %", 5, 5, cfg0.inventoryReturnThreshold or 0.9)
-local cleanupCheckbox = setupTab:addCheckbox({ x = 2, y = 11, text = "cleanup pass", checked = cfg0.cleanupPass or false })
+setupTab:addLabel({ x = 2, y = 11, text = "Job settings", foreground = colors.yellow })
+local workerCountIn = inlineInput(setupTab, 2, 12, "workers", 5, cfg0.workerCount or #registeredWorkerIds())
+local fuelReserveIn = inlineInput(setupTab, 14, 12, "fuel", 5, cfg0.fuelReserve or 200)
+local invThreshIn = inlineInput(setupTab, 25, 12, "inv %", 5, cfg0.inventoryReturnThreshold or 0.9)
+local cleanupCheckbox = setupTab:addCheckbox({ x = 2, y = 14, text = "cleanup pass", checked = cfg0.cleanupPass or false })
 
-local rightX = 38
+local rightX = 46
 setupTab:addLabel({ x = rightX, y = 1, text = "Unload point", foreground = colors.yellow })
-local unloadXIn = labeledInput(setupTab, rightX, 2, "X", 2, 5, up0.x or 0)
-local unloadYIn = labeledInput(setupTab, rightX, 3, "Y", 2, 5, up0.y or 0)
-local unloadZIn = labeledInput(setupTab, rightX, 4, "Z", 2, 5, up0.z or 0)
+local unloadXIn = labeledTop(setupTab, rightX, 2, "X", 5, up0.x or 0)
+local unloadYIn = labeledTop(setupTab, rightX + 7, 2, "Y", 5, up0.y or 0)
+local unloadZIn = labeledTop(setupTab, rightX + 14, 2, "Z", 5, up0.z or 0)
 
 local tabOrder = {
     minXIn, maxXIn, minYIn, maxYIn, minZIn, maxZIn,
@@ -300,12 +326,12 @@ for i, input in ipairs(tabOrder) do
 end
 
 local function choiceGroup(parent, x, y, label, choices, current)
-    parent:addLabel({ x = x, y = y, text = label, foreground = colors.yellow })
+    parent:addLabel({ x = x, y = y, width = 14, height = 1, text = label, foreground = colors.yellow })
     local selected = current or choices[1]
     local buttons = {}
     for i, choice in ipairs(choices) do
         local btn = parent:addButton({
-            x = x, y = y + i, width = 12, height = 1,
+            x = x, y = y + 1 + (i - 1) * 3, width = 14,
             text = choice,
             background = (choice == selected) and colors.lime or colors.gray,
             foreground = colors.white,
@@ -329,10 +355,9 @@ local function choiceGroup(parent, x, y, label, choices, current)
     }
 end
 
-local directionGroup = choiceGroup(setupTab, rightX, 6, "Unload dir", { "forward", "up", "down" }, up0.direction)
-local liquidGroup = choiceGroup(setupTab, rightX, 11, "Liquid policy",
+local directionGroup = choiceGroup(setupTab, rightX, 5, "Unload dir", { "forward", "up", "down" }, up0.direction)
+local liquidGroup = choiceGroup(setupTab, rightX, 16, "Liquid policy",
     { "STOP_AT_LIQUID", "BLOCK_LIQUID", "ALLOW_LIQUID" }, cfg0.liquidPolicy)
-
 -- Output area + action buttons, below all the form content above
 -- (which runs through row 14: the liquid-policy choice group's last
 -- button). Anchored from the top, not from screenH, so it can never
@@ -397,10 +422,11 @@ local function applyPendingPocketConfig()
     saveState()
 end
 
-local saveBtn = setupTab:addButton({ x = 2, y = buttonsY, width = 10, height = 1, text = "Save" })
-local validateBtn = setupTab:addButton({ x = 13, y = buttonsY, width = 10, height = 1, text = "Validate" })
-local partitionBtn = setupTab:addButton({ x = 24, y = buttonsY, width = 10, height = 1, text = "Partition" })
-local dryrunBtn = setupTab:addButton({ x = 35, y = buttonsY, width = 10, height = 1, text = "Dry Run" })
+local buttonsY = 17
+local saveBtn = setupTab:addButton({ x = 2, y = buttonsY, width = 10, text = "Save" })
+local validateBtn = setupTab:addButton({ x = 13, y = buttonsY, width = 10, text = "Validate" })
+local partitionBtn = setupTab:addButton({ x = 24, y = buttonsY, width = 10, text = "Partition" })
+local dryrunBtn = setupTab:addButton({ x = 35, y = buttonsY, width = 10, text = "Dry Run" })
 
 saveBtn:onClick(function()
     local cfg = readConfigFromForm()
@@ -770,31 +796,20 @@ end)
 ----------------------------------------------------------------------
 local BOOTSTRAP_URL = "https://raw.githubusercontent.com/LeCafeBug/Quarry/main/bootstrap.lua"
 
-local helpResetBtn = helpTab:addButton({
-    x = 2, y = 2, width = 14, height = 1, text = "Reset Session",
-    background = colors.red, foreground = colors.white,
-})
-local helpUpdateBtn = helpTab:addButton({
-    x = 17, y = 2, width = 14, height = 1, text = "Update Files",
-    background = colors.blue, foreground = colors.white,
-})
+local helpResetBtn = helpTab:addButton({ x = 2, y = 2, width = 14, text = "Reset Session", background = colors.red, foreground = colors.white })
+local helpUpdateBtn = helpTab:addButton({ x = 17, y = 2, width = 14, text = "Update Files", background = colors.blue, foreground = colors.white })
 
 local helpLines = {
     "QUICK SETUP",
-    "1. Setup: bounds, workers, fuel, unload point (air above",
-    "   chest, dir down), liquid policy. Save, Validate, Partition.",
-    "2. Place turtles at home blocks with coal.",
-    "   Homes tab: select worker, facing, Set Home.",
+    "1. Setup: bounds, workers, fuel, unload point (air above chest, dir down), liquid policy. Save, Validate, Partition.",
+    "2. Place turtles at home blocks with coal. Homes tab: select worker, facing, Set Home.",
     "3. Deploy tab: Deploy, then Start.",
     "4. Status tab: monitor, Pause/Resume/Cancel/ESTOP.",
-    "Pocket computer: run pocket.lua on a wireless pocket",
-    "computer to capture NW/NE/SW/SE corners and unload chest,",
-    "then Upload.",
-    "Reset wipes master_state and all turtle state files.",
-    "Update pulls latest code from GitHub (username: LeCafeBug).",
+    "Pocket computer: run pocket.lua on wireless pocket computer to capture NW/NE/SW/SE corners and unload chest, then Upload.",
+    "Reset wipes master_state and all turtle state files. Update pulls latest code from GitHub (username: LeCafeBug).",
 }
 local helpOutput = helpTab:addTextBox({
-    x = 2, y = 4, width = screenW - 4, height = math.max(3, screenH - 5),
+    x = 2, y = 5, width = screenW - 4, height = math.max(3, screenH - 6),
     background = colors.black, foreground = colors.white,
     text = table.concat(helpLines, "\n"),
 })

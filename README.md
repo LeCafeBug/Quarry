@@ -1,4 +1,5 @@
-# Quarry
+# Quarry 
+-need updateend
 
 ## Setup
 
@@ -18,15 +19,11 @@
 
 ### Install
 
-1. On the master computer, run:
+1. On the master computer, turtles, and pocket computer run:
    
    wget run https://raw.githubusercontent.com/LeCafeBug/Quarry/main/bootstrap.lua
 
-2. On each turtle, run the same command:
-   
-   wget run https://raw.githubusercontent.com/LeCafeBug/Quarry/main/bootstrap.lua
-
-The bootstrap auto-detects master vs worker. Each computer reboots when done.
+The bootstrap auto-detects master vs worker vs pocket comp. Each computer reboots when done.
 
 ### Configure on the master
 

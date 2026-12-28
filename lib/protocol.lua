@@ -28,6 +28,7 @@ protocol.TYPES = {
     WIPE_STATE = "wipe_state",
     CONFIG_REPORT = "config_report",
     CORNER_REPORT = "corner_report",
+    DISCOVER = "discover",
 }
 
 --- Build a message envelope. `fields` must include type, jobId,
@@ -58,6 +59,7 @@ local PRE_JOB_TYPES = {
     [protocol.TYPES.WIPE_STATE] = true,
     [protocol.TYPES.CONFIG_REPORT] = true,
     [protocol.TYPES.CORNER_REPORT] = true,
+    [protocol.TYPES.DISCOVER] = true,
 }
 
 function protocol.validate(msg, expected)
