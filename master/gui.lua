@@ -314,7 +314,9 @@ local minYIn = inlineInput(setupTab, qx(3), qy(1) + CH - 2, "min Y", 4, cfg0.min
 setupTab:addLabel({ x = 2, y = 12, width = 42, height = 1,
     text = "Use pocket for corners & unload", foreground = colors.lightGray })
 
-setupTab:addLabel({ x = 2, y = 13, text = "Job settings", foreground = colors.yellow })
+local rightX = 46
+
+setupTab:addLabel({ x = rightX, y = 26, text = "Job settings", foreground = colors.yellow })
 
 local jobX, jobX2 = rightX, rightX + 7
 
@@ -342,7 +344,6 @@ local cleanupCheckbox = setupTab:addCheckbox({
     checked = cfg0.cleanupPass or false,
 })
 
-local rightX = 46
 setupTab:addLabel({ x = rightX, y = 1, text = "Unload point", foreground = colors.yellow })
 local unloadXIn = labeledTop(setupTab, rightX, 2, "X", 5, up0.x or 0)
 local unloadYIn = labeledTop(setupTab, rightX + 7, 2, "Y", 5, up0.y or 0)
