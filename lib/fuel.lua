@@ -96,12 +96,18 @@ end
 --- 64) so an empty/absent depot can never hang the worker. Returns
 --- true once targetLevel is reached; false + autoRefuel's classified
 --- error if the depot ran out of suckable combustible items first.
-function fuel:collectFromDepot(targetLevel, maxAttempts)
+function fuel:collectFromDepot(targetLevel, direction, maxAttempts)
+    direction = direction or "forward"
     if self:isUnlimited() then return true end
     maxAttempts = maxAttempts or 64
+    local suffix = ({ forward = "", up = "Up", down = "Down" })[direction]
+    if not suffix then
+        return false, errors.make(errors.CONFIGURATION_ERROR, "bad_direction:" .. tostring(direction))
+    end
+    local suckFn = self.turtle["suck" .. suffix]
     for _ = 1, maxAttempts do
         if self:level() >= targetLevel then break end
-        local sucked = self.turtle.suck()
+        local sucked = suckFn()
         if not sucked then break end
     end
     return self:autoRefuel(targetLevel)

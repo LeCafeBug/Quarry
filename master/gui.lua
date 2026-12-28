@@ -60,6 +60,7 @@ local state = {
     partitions = nil,
     slotWorker = {},
     workers = {},
+    homePoints = {},
     deployed = false,
     started = false,
 }
@@ -73,6 +74,9 @@ local function loadState()
     local data = persist:load(STATE_PATH)
     if data then
         state = data
+        state.homePoints = state.homePoints or {}
+        state.workers    = state.workers    or {}
+        state.slotWorker = state.slotWorker or {}
         comm:setJobId(state.jobId)
         log:info("master state recovered", { jobId = state.jobId })
     end
@@ -116,6 +120,11 @@ local function handleMessage(from, msg)
         log:info("worker registered", { workerId = from })
     elseif msg.type == protocol.TYPES.HEARTBEAT or msg.type == protocol.TYPES.STATUS then
         touchWorker(from)
+        if msg.payload and msg.payload.home then
+            state.workers[from].home = msg.payload.home
+            state.homePoints[from] = msg.payload.home
+            saveState()
+        end
         state.workers[from].last = msg.payload
         if msg.payload and msg.payload.state then
             state.workers[from].status = msg.payload.state
@@ -365,13 +374,27 @@ local function readConfigFromForm()
         fuelReserve = tonumber(fuelReserveIn.text),
         inventoryReturnThreshold = tonumber(invThreshIn.text),
         liquidPolicy = liquidGroup.get(),
-        ignoredBlocks = { ["minecraft:bedrock"] = true },
+
+        ignoredBlocks = {
+            ["bedrock"]        = true,
+            ["computercraft:"] = true,   -- all CC blocks 
+            ["chest"]          = true,
+            ["barrel"]         = true,
+            ["shulker_box"]    = true,
+            ["hopper"]         = true,
+            ["vault"]          = true,   -- for Create mod vaults 
+            ["minecraft:spawner"] = true,
+            ["minecraft:trial_spawner"] = true,
+            ["reinforced_deepslate"] = true,
+        },
+        
         unloadPoint = {
             x = tonumber(unloadXIn.text) or 0,
             y = tonumber(unloadYIn.text) or 0,
             z = tonumber(unloadZIn.text) or 0,
             direction = directionGroup.get(),
         },
+
         depotPoint = depotPoint,
         cleanupPass = cleanupCheckbox.checked,
         protocolVersion = protocol.VERSION,
@@ -498,6 +521,7 @@ local function doDeploy()
             partition_min_z = p.partition_min_z, partition_max_z = p.partition_max_z,
             starting_position = { x = start.x, y = start.y, z = start.z },
             starting_facing = 0,
+            homePoint = state.homePoints[workerId],
             configuration = {
                 version = protocol.VERSION,
                 fuelReserve = cfgCopy.fuelReserve,
@@ -524,11 +548,24 @@ end
 local function doStart()
     deployOutput.text = ""
     if not state.deployed then logOutput(deployOutput, "Deploy first."); return end
-    for slot, workerId in pairs(state.slotWorker) do
-        if state.workers[workerId] and state.workers[workerId].status == "ASSIGNED" then
+    local delay = state.config.startStagger or 10
+    local slots = {}
+    for s in pairs(state.slotWorker) do slots[#slots + 1] = s end
+    table.sort(slots)
+    local sent = 0
+    for _, slot in ipairs(slots) do
+        local workerId = state.slotWorker[slot]
+        local w = state.workers[workerId]
+        if w and w.status == "ASSIGNED" then
+            sent = sent + 1
+            if sent > 1 then
+                logOutput(deployOutput, "  waiting " .. delay .. "s before next worker...")
+                sleep(delay)
+            end
             local ok = comm:sendReliable(workerId, protocol.TYPES.START, {}, { maxRetries = 5, ackTimeout = 2 })
-            state.workers[workerId].status = ok and "MINING" or "START_FAILED"
-            logOutput(deployOutput, "worker " .. workerId .. " (slot " .. slot .. "): " .. (ok and "started" or "failed to confirm"))
+            w.status = ok and "MINING" or "START_FAILED"
+            logOutput(deployOutput, "worker " .. workerId .. " (slot " .. slot .. "): "
+                .. (ok and "started" or "failed to confirm"))
         end
     end
     state.started = true
@@ -637,6 +674,102 @@ tabs:onChange(function()
     refreshStatus()
 end)
 
+----------------------------------------------------------------------
+-- Homes tab: per-worker Set Home (uses GPS on the turtle side).
+----------------------------------------------------------------------
+local homeTab = tabs:addTab("Homes")
+
+homeTab:addLabel({
+    x = 2, y = 1, width = screenW - 4, height = 2,
+    text = "Select a worker below, choose its return-facing direction, "
+        .. "then click Set Home. The worker reads its own GPS and refuels "
+        .. "from whatever it is facing at its current position.",
+})
+
+local selectedHomeWorker = nil
+local homeWorkerList = homeTab:addTable({
+    x = 2, y = 4, width = math.min(screenW - 4, 44), height = 8,
+    columns = {
+        { title = "ID", width = 5 },
+        { title = "Label", width = 14 },
+        { title = "Home", width = 24 },
+    },
+})
+
+local FACING_NAMES_H = { "north", "east", "south", "west" }
+local FACING_BY_NAME_H = { north = 0, east = 1, south = 2, west = 3 }
+local facingIdx = 1
+local facingBtn = homeTab:addButton({
+    x = 2, y = 13, width = 14,
+    text = "Face: " .. FACING_NAMES_H[facingIdx],
+})
+facingBtn:onClick(function()
+    facingIdx = (facingIdx % 4) + 1
+    facingBtn.text = "Face: " .. FACING_NAMES_H[facingIdx]
+end)
+
+local setHomeBtn = homeTab:addButton({
+    x = 17, y = 13, width = 12,
+    text = "Set Home",
+    background = colors.lime, foreground = colors.black,
+})
+
+local homeOutput = homeTab:addTextBox({
+    x = 2, y = 15, width = screenW - 4,
+    height = math.max(2, screenH - 16),
+    background = colors.black, foreground = colors.white, text = "",
+})
+
+local function refreshHomeList()
+    local rows = {}
+    local ids = registeredWorkerIds()
+    for _, id in ipairs(ids) do
+        local w = state.workers[id]
+        local h = w and w.home
+        local htext = h
+            and string.format("(%d,%d,%d) %s", h.x, h.y, h.z,
+                FACING_NAMES_H[(h.facing or 0) + 1])
+            or "unset"
+        rows[#rows + 1] = { id, tostring(w and w.label or "?"), htext }
+    end
+    homeWorkerList:setData(rows)
+end
+refreshHomeList()
+
+homeWorkerList:onSelect(function(_, _, row)
+    local id = row and row[1]
+    if not id then return end
+    selectedHomeWorker = id
+    homeOutput.text = ""
+    logOutput(homeOutput, "Selected worker " .. id .. ".")
+end)
+
+setHomeBtn:onClick(function()
+    homeOutput.text = ""
+    if not selectedHomeWorker then
+        logOutput(homeOutput, "Click a worker row first.")
+        return
+    end
+    local facing = FACING_BY_NAME_H[FACING_NAMES_H[facingIdx]]
+    local ok = comm:sendReliable(selectedHomeWorker, protocol.TYPES.SET_HOME,
+        { facing = facing }, { maxRetries = 3, ackTimeout = 2 })
+    if ok then
+        logOutput(homeOutput, "SET_HOME acked by worker " .. selectedHomeWorker
+            .. "; position reply arriving via STATUS...")
+        -- The STATUS reply is handled by messageLoop -> handleMessage ->
+        -- state.workers[id].home. The refresh loop below will pick it up
+        -- on its next 2-second tick.
+    else
+        logOutput(homeOutput, "Worker " .. selectedHomeWorker .. " did not respond.")
+    end
+end)
+
+tabs:onChange(function()
+    refreshDeploySummary()
+    refreshStatus()
+    refreshHomeList()
+end)
+
 -- Test-only hook (see tests/test_master_gui.lua), mirroring
 -- master.lua's __QUARRY_TEST_MODE hook: exposes internals so a test
 -- can drive button handlers and inspect state directly, against a
@@ -683,6 +816,7 @@ local function statusRefreshLoop()
         sleep(STATUS_REFRESH_SECONDS)
         refreshStatus()
         refreshDeploySummary()
+        refreshHomeList()
     end
 end
 

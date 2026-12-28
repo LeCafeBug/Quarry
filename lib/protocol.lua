@@ -23,6 +23,7 @@ protocol.TYPES = {
     RESUME = "resume",
     CANCEL = "cancel",
     ESTOP = "estop",
+    SET_HOME = "set_home",
     ACK = "ack",
 }
 
@@ -47,6 +48,12 @@ end
 --- expected.jobId may be nil to accept messages regardless of job
 --- (used before a job exists, e.g. worker registration).
 --- Returns true, or false + a short reason string.
+local PRE_JOB_TYPES = {
+    [protocol.TYPES.REGISTER] = true,
+    [protocol.TYPES.SET_HOME] = true,
+    [protocol.TYPES.ACK] = true,
+}
+
 function protocol.validate(msg, expected)
     expected = expected or {}
     if type(msg) ~= "table" then return false, "not_a_table" end
@@ -55,8 +62,10 @@ function protocol.validate(msg, expected)
         return false, "protocol_version_mismatch"
     end
     if type(msg.sequence) ~= "number" then return false, "missing_sequence" end
-    if expected.jobId ~= nil and msg.jobId ~= expected.jobId then
-        return false, "stale_or_unrelated_job"
+    if not PRE_JOB_TYPES[msg.type] then
+        if expected.jobId ~= nil and msg.jobId ~= expected.jobId then
+            return false, "stale_or_unrelated_job"
+        end
     end
     if expected.workerId ~= nil and msg.workerId ~= expected.workerId then
         return false, "worker_id_mismatch"

@@ -60,11 +60,18 @@ function mining.new(deps)
 end
 
 function mining:isProtected(name)
-    return self.ignoredBlocks[name] == true
-end
-
-function mining:isLiquid(name)
-    return self.liquidNames[name] == true
+    if type(name) ~= "string" then return false end
+    -- Exact match wins (backwards compatible, cheapest)
+    if self.ignoredBlocks[name] == true then return true end
+    -- Otherwise treat keys as plain substrings ("plain = true" disables
+    -- Lua pattern magic so ':' and '-' behave literally)
+    for pattern, flag in pairs(self.ignoredBlocks) do
+        if flag == true and type(pattern) == "string"
+            and name:find(pattern, 1, true) then
+            return true
+        end
+    end
+    return false
 end
 
 --- World coordinate of the cell targeted by dig/inspect kind

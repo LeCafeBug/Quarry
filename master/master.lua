@@ -54,6 +54,7 @@ local state = {
     workers = {},       -- [computerId] = { label=, status=, lastSeen=, misses=, last={} }
     deployed = false,
     started = false,
+    homePoints = {},
 }
 
 ----------------------------------------------------------------------
@@ -69,6 +70,9 @@ local function loadState()
     local data = persist:load(STATE_PATH)
     if data then
         state = data
+        state.homePoints = state.homePoints or {}
+        state.workers    = state.workers    or {}
+        state.slotWorker = state.slotWorker or {}
         comm:setJobId(state.jobId)
         print("Recovered previous session" .. (state.jobId and (" (job " .. state.jobId .. ")") or "") .. ".")
         log:info("master state recovered", { jobId = state.jobId })
@@ -157,7 +161,18 @@ function commands.new()
     cfg.fuelReserve = askInt("fuel reserve (blocks)", 200)
     cfg.inventoryReturnThreshold = tonumber(askStr("inventory return threshold (0-1)", "0.9"))
     cfg.liquidPolicy = askStr("liquid policy (STOP_AT_LIQUID/BLOCK_LIQUID/ALLOW_LIQUID)", "STOP_AT_LIQUID")
-    cfg.ignoredBlocks = { ["minecraft:bedrock"] = true }
+    cfg.ignoredBlocks = {
+            ["bedrock"]        = true,
+            ["computercraft:"] = true,   -- all CC blocks 
+            ["chest"]          = true,
+            ["barrel"]         = true,
+            ["shulker_box"]    = true,
+            ["hopper"]         = true,
+            ["vault"]          = true,   -- for Create mod vaults 
+            ["minecraft:spawner"] = true,
+            ["minecraft:trial_spawner"] = true,
+            ["reinforced_deepslate"] = true,
+        }
     local ux = askInt("unload point X", 0)
     local uy = askInt("unload point Y", 0)
     local uz = askInt("unload point Z", 0)
@@ -275,6 +290,7 @@ function commands.deploy()
             partition_min_z = p.partition_min_z, partition_max_z = p.partition_max_z,
             starting_position = { x = start.x, y = start.y, z = start.z },
             starting_facing = 0, -- operator must face all workers north before deploy; see docs/SETUP.md
+            homePoint = state.homePoints[workerId],
             configuration = {
                 version = protocol.VERSION,
                 fuelReserve = cfgCopy.fuelReserve,
@@ -304,17 +320,48 @@ function commands.deploy()
     print("Deployment complete. Run 'start' when ready to begin mining.")
 end
 
+function commands.sethome(workerIdStr, facingStr)
+    local id = tonumber(workerIdStr)
+    if not id or not state.workers[id] then
+        print("Usage: sethome <workerId> <north|east|south|west>")
+        return
+    end
+    local facing = FACING_BY_NAME[facingStr or "north"] or 0
+    local ok = comm:sendReliable(id, protocol.TYPES.SET_HOME,
+        { facing = facing }, { maxRetries = 3, ackTimeout = 2 })
+    if ok then
+        print("Worker " .. id .. " accepted SET_HOME; awaiting position report...")
+    else
+        print("Worker " .. id .. " did not respond.")
+    end
+    saveState()
+end
+
 function commands.start()
     if not state.deployed then print("No job deployed yet. Run 'deploy' first."); return end
     if not confirm("This will command all assigned workers to START MINING.") then
         print("Start aborted.")
         return
     end
-    for slot, workerId in pairs(state.slotWorker) do
-        if state.workers[workerId] and state.workers[workerId].status == "ASSIGNED" then
-            local ok = comm:sendReliable(workerId, protocol.TYPES.START, {}, { maxRetries = 5, ackTimeout = 2 })
-            state.workers[workerId].status = ok and "MINING" or "START_FAILED"
-            print("  worker " .. workerId .. " (slot " .. slot .. "): " .. (ok and "started" or "failed to confirm start"))
+    local delay = state.config.startStagger or 10
+    local slots = {}
+    for s in pairs(state.slotWorker) do slots[#slots + 1] = s end
+    table.sort(slots)
+    local sent = 0
+    for _, slot in ipairs(slots) do
+        local workerId = state.slotWorker[slot]
+        local w = state.workers[workerId]
+        if w and w.status == "ASSIGNED" then
+            sent = sent + 1
+            if sent > 1 then
+                print("  staggering next worker by " .. delay .. "s...")
+                sleep(delay)
+            end
+            local ok = comm:sendReliable(workerId, protocol.TYPES.START,
+                {}, { maxRetries = 5, ackTimeout = 2 })
+            w.status = ok and "MINING" or "START_FAILED"
+            print("  worker " .. workerId .. " (slot " .. slot .. "): "
+                .. (ok and "started" or "failed to confirm start"))
         end
     end
     state.started = true
@@ -477,6 +524,11 @@ local function handleMessage(from, msg)
         state.workers[from].last = msg.payload
         if msg.payload and msg.payload.state then
             state.workers[from].status = msg.payload.state
+        end
+        if msg.payload and msg.payload.home then
+            state.workers[from].home = msg.payload.home
+            state.homePoints[from] = msg.payload.home
+            saveState()
         end
     elseif msg.type == protocol.TYPES.COMPLETE then
         touchWorker(from)

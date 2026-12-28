@@ -63,6 +63,8 @@ local ctx = {
     stepsSinceGpsCheck = 0,
     returnPhase = nil,
     savedPosition = nil,
+    homePoint = nil,
+    homePhase = nil,
 }
 
 ----------------------------------------------------------------------
@@ -84,7 +86,14 @@ local function buildSubsystems(ctx, navState)
             -- assigned partition by definition, so it uses the
             -- partition-free transitMining instance instead of the
             -- normal partition-fenced one -- see transitMining below.
-            local m = ctx.sm:is("NAVIGATING_TO_START") and ctx.transitMining or ctx.mining
+            local m
+            if ctx.sm:is("NAVIGATING_TO_START")
+                or ctx.sm:is("TOPUP_AT_UNLOAD")
+                or ctx.sm:is("RETURNING_HOME") then
+                m = ctx.transitMining
+            else
+                m = ctx.mining
+            end
             return m:clear(kind)
         end,
     }, navState)
@@ -141,6 +150,8 @@ local function snapshot(ctx)
         savedPosition = ctx.savedPosition,
         lastError = ctx.lastError,
         masterId = ctx.masterId,
+        homePoint = ctx.homePoint,
+        homePhase = ctx.homePhase,
     }
 end
 
@@ -167,6 +178,7 @@ local function progressPayload(ctx)
         inventoryUtilization = ctx.inv and ctx.inv:utilization() or 0,
         progress = progress,
         lastError = ctx.lastError,
+        home = ctx.homePoint,
     }
 end
 
@@ -226,14 +238,50 @@ local function handleControlMessage(ctx, from, msg)
         ctx.comm:sendAck(from, msg)
         ctx.sm:transition("EMERGENCY_STOP", "master_estop")
         return true
+
+    elseif msg.type == protocol.TYPES.SET_HOME then
+        ctx.comm:sendAck(from, msg)
+        local gx, gy, gz = gps.locate(3)
+        if not gx then
+            ctx.log:error("SET_HOME: gps.locate failed")
+            ctx.lastError = "set_home_gps_failed"
+            return true
+        end
+        local facing = (msg.payload and msg.payload.facing) or 0
+        ctx.homePoint = { x = gx, y = gy, z = gz, facing = facing }
+
+        -- Auto-refuel once at home on initial placement. Only safe
+        -- outside of states where the inventory holds freshly mined
+        -- loot that we don't want to burn.
+        local state = ctx.sm:getState()
+        local safeToRefuel = (state ~= "MINING" and state ~= "INVENTORY_RETURN"
+                           and state ~= "FUEL_RETURN" and state ~= "NAVIGATING_TO_START"
+                           and state ~= "TOPUP_AT_UNLOAD" and state ~= "RETURNING_HOME")
+        if safeToRefuel then
+            for slot = 1, 16 do
+                if turtle.getItemCount(slot) > 0 then
+                    turtle.select(slot)
+                    turtle.refuel(turtle.getItemCount(slot))
+                end
+            end
+            turtle.select(1)
+        end
+
+        -- Report home immediately so the master's GUI can display it
+        -- without waiting for the next heartbeat.
+        if ctx.masterId then
+            ctx.comm:sendFireAndForget(ctx.masterId, protocol.TYPES.STATUS, progressPayload(ctx))
+        end
+        checkpoint(ctx)
+        return true
+
     elseif msg.type == protocol.TYPES.STATUS then
         ctx.comm:sendFireAndForget(from, protocol.TYPES.STATUS, progressPayload(ctx))
         return true
     elseif msg.type == protocol.TYPES.START then
         ctx.comm:sendAck(from, msg)
         if ctx.sm:is("ASSIGNED") then
-            local hasDepot = ctx.job.configuration.depotPoint ~= nil
-            ctx.sm:transition(hasDepot and "COLLECTING_RESOURCES" or "NAVIGATING_TO_START", "master_start")
+            ctx.sm:transition("TOPUP_AT_UNLOAD", "master_start")
         end
         return true
     elseif msg.type == protocol.TYPES.JOB_ASSIGN then
@@ -260,6 +308,8 @@ function steps.BOOT(ctx)
         ctx.returnPhase = data.returnPhase
         ctx.savedPosition = data.savedPosition
         ctx.lastError = data.lastError
+        ctx.homePoint = data.homePoint
+        ctx.homePhase = data.homePhase 
         ctx.comm:setJobId(ctx.job.job_id)
         buildSubsystems(ctx, data.nav)
         ctx.log:info("resumed persisted job", { jobId = ctx.job.job_id, state = data.status })
@@ -314,20 +364,21 @@ function steps.REGISTERING(ctx)
 end
 
 function steps.WAITING_FOR_JOB(ctx)
-    local from, msg = ctx.comm:waitFor(function(_, m) return m.type == protocol.TYPES.JOB_ASSIGN end, 5)
+    local from, msg = ctx.comm:pull(5)
     if msg then
-        local ok, jobErrs = validation.validateJob(msg.payload, ctx.selfId)
-        if ok then
-            ctx.pendingJob = msg.payload
-            ctx.pendingFrom = from
-            ctx.pendingSeq = msg.sequence
-            ctx.sm:transition("VALIDATING_JOB", "job_received")
-        else
-            ctx.log:error("rejected malformed job assignment", { error = table.concat(jobErrs, "; ") })
+        if handleControlMessage(ctx, from, msg) then return end
+        if msg.type == protocol.TYPES.JOB_ASSIGN then
+            local ok, jobErrs = validation.validateJob(msg.payload, ctx.selfId)
+            if ok then
+                ctx.pendingJob = msg.payload
+                ctx.pendingFrom = from
+                ctx.pendingSeq = msg.sequence
+                ctx.sm:transition("VALIDATING_JOB", "job_received")
+            else
+                ctx.log:error("rejected malformed job assignment", { error = table.concat(jobErrs, "; ") })
+            end
         end
     else
-        -- Re-announce periodically in case the master restarted and
-        -- lost its worker registry.
         ctx.comm:broadcast(protocol.TYPES.REGISTER, { computerId = ctx.selfId, label = os.getComputerLabel() })
     end
 end
@@ -349,11 +400,15 @@ function steps.VALIDATING_JOB(ctx)
     -- real journey from one to the other. Without a depotPoint, this
     -- is exactly today's behavior: trust the operator placed the
     -- turtle at starting_position already.
-    local depot = ctx.job.configuration.depotPoint
+    local home = ctx.job.homePoint or ctx.homePoint
     local start = ctx.job.starting_position
-    local seed = depot
-        and { x = depot.x, y = depot.y, z = depot.z, facing = depot.facing }
-        or { x = start.x, y = start.y, z = start.z, facing = ctx.job.starting_facing }
+    local seed
+    if home then
+        seed = { x = home.x, y = home.y, z = home.z, facing = home.facing }
+    else
+        -- No home configured: fall back to operator placed at start.
+        seed = { x = start.x, y = start.y, z = start.z, facing = ctx.job.starting_facing }
+    end
     buildSubsystems(ctx, seed)
     ctx.comm:sendAck(ctx.pendingFrom, { jobId = ctx.job.job_id, sequence = ctx.pendingSeq })
     ctx.sm:transition("ASSIGNED", "job_validated")
@@ -397,6 +452,50 @@ function steps.COLLECTING_RESOURCES(ctx)
         ctx.log:error("failed to collect fuel at depot", { error = err })
         ctx.sm:transition("ERROR", "depot_empty")
     end
+end
+
+function steps.TOPUP_AT_UNLOAD(ctx)
+    ctx.gpsnav:reconcile()
+    if not ctx.nav:isTrusted() then
+        ctx.lastError = "position_untrusted:" .. tostring(ctx.nav.untrustedReason)
+        ctx.sm:transition("ERROR", "position_untrusted")
+        return
+    end
+    local up = ctx.job.configuration.unloadPoint
+    if not up then
+        ctx.sm:transition("NAVIGATING_TO_START", "no_unload_point")
+        return
+    end
+
+    local dist = ctx.nav:distanceTo(up.x, up.y, up.z)
+    if not ctx.fuel:hasEnoughFor(dist) then
+        ctx.lastError = "insufficient_fuel_for_unload_transit"
+        ctx.log:error("cannot reach unload point for topup",
+            { distance = dist, fuel = ctx.fuel:level() })
+        ctx.sm:transition("ERROR", "no_fuel_to_reach_unload")
+        return
+    end
+
+    local ok, err = ctx.nav:moveTo(up.x, up.y, up.z)
+    checkpoint(ctx)
+    if not ok then
+        ctx.lastError = "topup_nav_failed:" .. tostring(err)
+        ctx.sm:transition("ERROR", "topup_nav_blocked")
+        return
+    end
+
+    local start = ctx.job.starting_position
+    local targetLevel = ctx.nav:distanceTo(start.x, start.y, start.z)
+                     + (ctx.job.configuration.fuelReserve or 0) + 64
+    local rok, rerr = ctx.fuel:collectFromDepot(targetLevel, up.direction)
+    checkpoint(ctx)
+    if not rok then
+        ctx.lastError = "topup_refuel_failed:" .. tostring(rerr)
+        ctx.sm:transition("ERROR", "topup_failed")
+        return
+    end
+
+    ctx.sm:transition("NAVIGATING_TO_START", "topped_up")
 end
 
 function steps.NAVIGATING_TO_START(ctx)
@@ -564,7 +663,9 @@ end
 
 function steps.FUEL_RETURN(ctx)
     stepReturnTrip(ctx, function(c)
-        return c.fuel:ensure((c.job.configuration.fuelReserve or 0) + 200)
+        local up = c.job.configuration.unloadPoint
+        local target = (c.job.configuration.fuelReserve or 0) + 200
+        return c.fuel:collectFromDepot(target, up.direction)
     end, "fuel_return")
 end
 
@@ -604,6 +705,8 @@ local function acceptNewJob(ctx, from, msg, event)
     ctx.completeReported = false
     ctx.returnPhase = nil
     ctx.savedPosition = nil
+    ctx.homePhase = nil          -- << ADD
+    ctx.homeReturned = false     -- << ADD
     ctx.sm:transition("VALIDATING_JOB", event)
     return true
 end
@@ -611,15 +714,97 @@ end
 function steps.COMPLETED(ctx)
     if not ctx.completeReported then
         if ctx.masterId then
-            ctx.comm:sendReliable(ctx.masterId, protocol.TYPES.COMPLETE, progressPayload(ctx), { maxRetries = 5 })
+            ctx.comm:sendReliable(ctx.masterId, protocol.TYPES.COMPLETE,
+                progressPayload(ctx), { maxRetries = 5 })
         end
         ctx.completeReported = true
         checkpoint(ctx)
     end
+
+    -- If a home is configured, transition to RETURNING_HOME for a
+    -- final unload (at unloadPoint) then travel home. Otherwise
+    -- behave like before: wait here for a new job.
+    if ctx.homePoint then
+        ctx.sm:transition("RETURNING_HOME", "completion_go_home")
+        return
+    end
+
     local from, msg = ctx.comm:pull(3)
     if msg and not acceptNewJob(ctx, from, msg, "new_job_after_completion") then
-        -- Not a fresh job assignment: fall back to normal handling
-        -- (STATUS queries, idempotent re-acks, etc).
+        handleControlMessage(ctx, from, msg)
+    end
+end
+
+function steps.RETURNING_HOME(ctx)
+    local from, msg = ctx.comm:pull(0.1)
+    if msg then
+        handleControlMessage(ctx, from, msg)
+        if not ctx.sm:is("RETURNING_HOME") then return end
+    end
+
+    ctx.gpsnav:reconcile()
+    if not ctx.nav:isTrusted() then
+        ctx.lastError = "position_untrusted:" .. tostring(ctx.nav.untrustedReason)
+        ctx.sm:transition("ERROR", "position_untrusted")
+        return
+    end
+
+    local up = ctx.job and ctx.job.configuration.unloadPoint
+    local home = ctx.homePoint
+    local phase = ctx.homePhase or "unload"
+
+    -- Phase 1: go to unload chest and drop everything
+    if phase == "unload" and up then
+        local d = ctx.nav:distanceTo(up.x, up.y, up.z)
+        if not ctx.fuel:hasEnoughFor(d) then
+            ctx.lastError = "no_fuel_for_final_unload"
+            ctx.sm:transition("ERROR", "final_unload_no_fuel")
+            return
+        end
+        local ok, err = ctx.nav:moveTo(up.x, up.y, up.z)
+        checkpoint(ctx)
+        if not ok then
+            ctx.lastError = "final_unload_travel_failed:" .. tostring(err)
+            ctx.sm:transition("ERROR", "final_unload_blocked")
+            return
+        end
+        ctx.inv:consolidate()
+        local uok, uerr = ctx.inv:unload(up.direction)
+        if not uok then
+            ctx.lastError = "final_unload_failed:" .. tostring(uerr)
+            ctx.sm:transition("ERROR", "final_unload_failed")
+            return
+        end
+        ctx.homePhase = "home"
+        checkpoint(ctx)
+        return
+    end
+
+    -- Phase 2: go to home
+    if not home then
+        ctx.homePhase = nil
+        checkpoint(ctx)
+        ctx.sm:transition("AT_HOME", "no_home_configured")
+        return
+    end
+    local ok, err = ctx.nav:moveTo(home.x, home.y, home.z)
+    if not ok then
+        ctx.lastError = "return_home_failed:" .. tostring(err)
+        ctx.sm:transition("ERROR", "return_home_blocked")
+        return
+    end
+    ctx.nav:face(home.facing)
+    ctx.homePhase = nil
+    checkpoint(ctx)
+    ctx.sm:transition("AT_HOME", "arrived_home")
+end
+
+function steps.AT_HOME(ctx)
+    if ctx.masterId then
+        ctx.comm:sendFireAndForget(ctx.masterId, protocol.TYPES.STATUS, progressPayload(ctx))
+    end
+    local from, msg = ctx.comm:pull(2)
+    if msg and not acceptNewJob(ctx, from, msg, "new_job_from_home") then
         handleControlMessage(ctx, from, msg)
     end
 end
@@ -645,8 +830,9 @@ end
 
 local STATE_NAMES = {
     "BOOT", "REGISTERING", "WAITING_FOR_JOB", "VALIDATING_JOB", "ASSIGNED",
-    "COLLECTING_RESOURCES", "NAVIGATING_TO_START", "MINING", "INVENTORY_RETURN", "FUEL_RETURN",
-    "PAUSED", "RECOVERING", "COMPLETED", "ERROR", "EMERGENCY_STOP",
+    "COLLECTING_RESOURCES", "TOPUP_AT_UNLOAD", "NAVIGATING_TO_START",
+    "MINING", "INVENTORY_RETURN", "FUEL_RETURN", "RETURNING_HOME",
+    "PAUSED", "RECOVERING", "COMPLETED", "AT_HOME", "ERROR", "EMERGENCY_STOP",
 }
 local stateSpec = {}
 for _, name in ipairs(STATE_NAMES) do stateSpec[name] = {} end
