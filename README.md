@@ -19,9 +19,11 @@
 ### Install
 
 1. On the master computer, run:
+   
    wget run https://raw.githubusercontent.com/LeCafeBugE/Quarry/main/bootstrap.lua
 
 2. On each turtle, run the same command:
+   
    wget run https://raw.githubusercontent.com/LeCafeBugE/Quarry/main/bootstrap.lua
 
 The bootstrap auto-detects master vs worker. Each computer reboots when done.
