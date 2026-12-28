@@ -1,11 +1,11 @@
 -- One-command installer for the CC:Tweaked Distributed Quarry system.
 --
 -- Usage (on any computer/turtle, with the `http` API enabled on the server):
---   wget run https://raw.githubusercontent.com/LeCafeBugE/Quarry/main/bootstrap.lua
+--   wget run https://raw.githubusercontent.com/LeCafeBug/Quarry/main/bootstrap.lua
 --
 -- Role is auto-detected: turtles install the worker, plain computers install
 -- the master. Pass "worker" or "master" as an argument to override, e.g.:
---   wget run https://raw.githubusercontent.com/LeCafeBugE/Quarry/main/bootstrap.lua master
+--   wget run https://raw.githubusercontent.com/LeCafeBug/Quarry/main/bootstrap.lua master
 
 local BASE_URL = "https://raw.githubusercontent.com/LeCafeBug/Quarry/main/"
 local BASALT_URL = "https://raw.githubusercontent.com/Pyroxenium/Basalt2/refs/heads/basalt2.5/bundle/basalt.lua"
