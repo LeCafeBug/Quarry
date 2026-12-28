@@ -30,58 +30,50 @@ end
 
 main:addLabel({ x = 2, y = 2, text = "Quarry bounds", foreground = colors.yellow })
 
--- 4x3 quarry-bounds grid: 24x18, cells 6x6.
--- Fits above the fixed Ready box at y=27.
-local QB_X, QB_Y = 2, 2
-local CW, CH = 6, 6
+-- Intermediate direction buttons: square, side = 5.
+-- NW at (6,6); D=9; SW at (6,15); NE at (15,6); SE at (15,15).
+local inputW = 5
+local side = inputW
+local nwX, nwY = 6, 6
+local D = 9
+local swY = nwY + D
 
-local function px(c) return QB_X + c * CW end
-local function py(r) return QB_Y + r * CH end
+local nwB = main:addButton({ x = nwX,     y = nwY, width = side, height = side, text = "NW" })
+local swB = main:addButton({ x = nwX,     y = swY, width = side, height = side, text = "SW" })
+local neB = main:addButton({ x = nwX + D, y = nwY, width = side, height = side, text = "NE" })
+local seB = main:addButton({ x = nwX + D, y = swY, width = side, height = side, text = "SE" })
 
-local function cellInput(c, r, label, default)
-    main:addLabel({
-        x = px(c), y = py(r),
-        width = CW, height = 1,
-        text = label,
-    })
+-- Label-above-input, left-aligned (label x = input x, like the Y inputs).
+local function labeledInput(x, labelY, label, default, w)
+    main:addLabel({ x = x, y = labelY, width = #label, height = 1, text = label })
     return main:addInput({
-        x = px(c), y = py(r) + 2,
-        width = CW - 1, height = 1,
+        x = x, y = labelY + 1, width = w or inputW, height = 1,
         text = default or "",
     })
 end
 
-local function cellButton(c, r, text)
-    return main:addButton({
-        x = px(c) + 1,
-        y = py(r) + 1,
-        width = CW - 2,
-        height = 3,
-        text = text,
-    })
-end
+-- -x: x center 8.5 (aligned with NW/SW), y center 13 (midpoint NW/SW).
+local minXIn = labeledInput(6, 12, "min X")
 
-local nwB = cellButton(0, 0, "NW")
-local neB = cellButton(2, 0, "NE")
-local swB = cellButton(0, 2, "SW")
-local seB = cellButton(2, 2, "SE")
-local minZIn = cellInput(1, 0, "min Z")
-local minXIn = cellInput(0, 1, "min X")
-local maxXIn = cellInput(2, 1, "max X")
-local maxZIn = cellInput(1, 2, "max Z")
+-- +x: x center 17.5 (aligned with NE/SE), same y.
+local maxXIn = labeledInput(15, 12, "max X")
 
--- Y values sit in column 3, vertically between the rows.
-main:addLabel({ x = px(3), y = py(0) + CH - 2, width = CW, height = 1, text = "max Y" })
-local maxYIn = main:addInput({
-    x = px(3), y = py(0) + CH - 1,
-    width = CW - 1, height = 1, text = "",
-})
+-- -z: y center 8.5 (aligned with NW/NE), x center 13. Width 4 to fit the
+-- 4-column gap between NW and NE.
+local minZIn = labeledInput(11, 7, "min Z", nil, 4)
 
-main:addLabel({ x = px(3), y = py(1) + CH - 2, width = CW, height = 1, text = "min Y" })
-local minYIn = main:addInput({
-    x = px(3), y = py(1) + CH - 1,
-    width = CW - 1, height = 1, text = "",
-})
+-- +z: y center 17.5 (aligned with SW/SE), same x.
+local maxZIn = labeledInput(11, 16, "max Z", nil, 4)
+
+-- Y cells: horizontally centered between NE/SE right edge (x=20) and
+-- Update left edge (x=40) -> center x=30. Input x=28 width 5 -> center 30.
+-- y: centered between NE (8.5) and +x (13.5) -> 11; and +x (13.5) and
+-- SE (17.5) -> 15.5. 1-row rounding: input rows 11 and 15.
+main:addLabel({ x = 28, y = 10, width = 5, height = 1, text = "max Y" })
+local maxYIn = main:addInput({ x = 28, y = 11, width = inputW, height = 1, text = "" })
+
+main:addLabel({ x = 28, y = 14, width = 5, height = 1, text = "min Y" })
+local minYIn = main:addInput({ x = 28, y = 15, width = inputW, height = 1, text = "" })
 
 local updateBtn = main:addButton({ x = 40, y = 5, width = 10, text = "Update" })
 
@@ -129,11 +121,11 @@ local unloadYIn = rowInput(9,  21, "Y", 4)
 local unloadZIn = rowInput(16, 21, "Z", 4)
 
 local unloadBtn = main:addButton({
-    x = 23, y = 21, width = 10, height = 2,
-    text = "Unload",
+    x = 40, y = 21, width = 10,
+    text = "Set Unload",
 })
 local uploadBtn = main:addButton({
-    x = 34, y = 21, width = 10, height = 2,
+    x = 40, y = 13, width = 10,
     text = "Upload",
 })
 
