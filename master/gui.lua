@@ -19,7 +19,6 @@
 -- validation, protocol, comms, persistence) is the same tested code
 -- master.lua uses, just driven by button clicks instead of typed
 -- commands.
-
 package.path = "lib/?.lua;" .. package.path
 
 local basalt = require("basalt")
@@ -104,6 +103,65 @@ end
 loadState()
 comm:broadcast(protocol.TYPES.DISCOVER, {})
 log:info("gui master starting", { selfId = selfId })
+
+----------------------------------------------------------------------
+-- LAYOUT CONFIG (edit here to move/resize GUI elements)
+-- All values are terminal cells, (1,1) = top-left.
+-- Tabs other than Setup are placeholders; add their entries later.
+----------------------------------------------------------------------
+local LAYOUT = {
+    setup = {
+        quarryBounds = {
+            NW = { x = 3,  y = 3,  w = 5, h = 3 },
+            NE = { x = 20, y = 3,  w = 5, h = 3 },
+            SW = { x = 3,  y = 15, w = 5, h = 3 },
+            SE = { x = 20, y = 15, w = 5, h = 3 },
+        },
+        quarryInputs = {
+            minX = { x = 2,  y = 10, w = 7 },
+            maxX = { x = 19, y = 10, w = 7 },
+            minZ = { x = 10, y = 4,  w = 7 },
+            maxZ = { x = 10, y = 16, w = 7 },
+        },
+        yInputs = {
+            maxY = { x = 28, y = 8,  w = 7 },
+            minY = { x = 28, y = 13, w = 7 },
+        },
+        unloadPoint = {
+            header = { x = 46, y = 1 },
+            X = { x = 46, y = 2, w = 5 },
+            Y = { x = 53, y = 2, w = 5 },
+            Z = { x = 60, y = 2, w = 5 },
+        },
+        unloadDir = {
+            x = 46, y = 5, labelWidth = 14, buttonWidth = 14, buttonHeight = 1, gap = 1,
+        },
+        liquidPolicy = {
+            x = 46, y = 16, labelWidth = 14, buttonWidth = 14, buttonHeight = 1, gap = 1,
+        },
+        jobSettings = {
+            header = { x = 46, y = 26 },
+            workers = { x = 46, y = 27, w = 5 },
+            fuel    = { x = 53, y = 27, w = 5 },
+            inv     = { x = 46, y = 29, w = 5 },
+            cleanup = { x = 53, y = 29 },
+        },
+        buttons = {
+            save      = { x = 2,  y = 36, w = 10, h = 3 },
+            validate  = { x = 13, y = 36, w = 10, h = 3 },
+            partition = { x = 24, y = 36, w = 10, h = 3 },
+            dryrun    = { x = 35, y = 36, w = 10, h = 3 },
+        },
+        output = {
+            x = 2, y = 38, w = 63, h = 5,
+        },
+    },
+    -- placeholders for future layout tuning
+    deploy = {},
+    status = {},
+    home = {},
+    help = {},
+}
 
 ----------------------------------------------------------------------
 -- Background message handling (identical logic to master.lua)
@@ -200,9 +258,7 @@ local statusTab = tabs:addTab("Status")
 local helpTab = tabs:addTab("Help")
 
 ----------------------------------------------------------------------
--- Confirmation modal (Basalt2's Dialog API wasn't something we could
--- verify precisely, so this is a plain overlay Frame + Yes/No
--- buttons added directly to `main`, above the tabs, toggled visible).
+-- Confirmation modal (unchanged)
 ----------------------------------------------------------------------
 
 local modalW, modalH = math.min(screenW - 4, 44), 7
@@ -274,51 +330,47 @@ end
 
 setupTab:addLabel({ x = 2, y = 1, text = "Quarry bounds", foreground = colors.yellow })
 
--- 4x3 quarry-bounds grid: 44x33, cells 11x11.
-local QB_X, QB_Y = 2, 2
-local QB_W, QB_H = 44, 33
-local CW, CH = 11, 11
+-- Quarry bounds grid driven by LAYOUT.setup.
+local QB = LAYOUT.setup.quarryBounds
+local QI = LAYOUT.setup.quarryInputs
+local YI = LAYOUT.setup.yInputs
 
-local function qx(c) return QB_X + c * CW end
-local function qy(r) return QB_Y + r * CH end
-
-local function cellInput(c, r, label, default)
-    return inlineInput(setupTab, qx(c), qy(r) + 2, label, 4, default)
+local function cellInput(cfg, label, default)
+    return inlineInput(setupTab, cfg.x, cfg.y, label, cfg.w, default)
 end
 
-local function cellButton(c, r, text)
+local function cellButton(cfg, text)
     return setupTab:addButton({
-        x = qx(c) + 1,
-        y = qy(r) + 4,
-        width = CW - 2,
-        height = 3,
+        x = cfg.x,
+        y = cfg.y,
+        width = cfg.w,
+        height = cfg.h,
         text = text,
     })
 end
 
-local nwBtn = cellButton(0, 0, "NW")
-local neBtn = cellButton(2, 0, "NE")
-local swBtn = cellButton(0, 2, "SW")
-local seBtn = cellButton(2, 2, "SE")
+local nwBtn = cellButton(QB.NW, "NW")
+local neBtn = cellButton(QB.NE, "NE")
+local swBtn = cellButton(QB.SW, "SW")
+local seBtn = cellButton(QB.SE, "SE")
 
-local minZIn = cellInput(1, 0, "min Z", cfg0.minZ or 0)
-local minXIn = cellInput(0, 1, "min X", cfg0.minX or 0)
-local maxXIn = cellInput(2, 1, "max X", cfg0.maxX or 0)
-local maxZIn = cellInput(1, 2, "max Z", cfg0.maxZ or 0)
+local minZIn = cellInput(QI.minZ, "min Z", cfg0.minZ or 0)
+local minXIn = cellInput(QI.minX, "min X", cfg0.minX or 0)
+local maxXIn = cellInput(QI.maxX, "max X", cfg0.maxX or 0)
+local maxZIn = cellInput(QI.maxZ, "max Z", cfg0.maxZ or 0)
 
--- Y values sit in the fourth column, vertically between the rows.
-local maxYIn = inlineInput(setupTab, qx(3), qy(0) + CH - 2, "max Y", 4, cfg0.maxY or 0)
-local minYIn = inlineInput(setupTab, qx(3), qy(1) + CH - 2, "min Y", 4, cfg0.minY or 0)
-
+local maxYIn = inlineInput(setupTab, YI.maxY.x, YI.maxY.y, "max Y", YI.maxY.w, cfg0.maxY or 0)
+local minYIn = inlineInput(setupTab, YI.minY.x, YI.minY.y, "min Y", YI.minY.w, cfg0.minY or 0)
 
 setupTab:addLabel({ x = 2, y = 12, width = 42, height = 1,
     text = "Use pocket for corners & unload", foreground = colors.lightGray })
 
-local rightX = 46
+local rightX = LAYOUT.setup.unloadPoint.header.x
 
 setupTab:addLabel({ x = rightX, y = 26, text = "Job settings", foreground = colors.yellow })
 
-local jobX, jobX2 = rightX, rightX + 7
+local jobX = LAYOUT.setup.jobSettings.workers.x
+local jobX2 = LAYOUT.setup.jobSettings.fuel.x
 
 setupTab:addLabel({ x = jobX, y = 27, width = 7, height = 1, text = "workers" })
 local workerCountIn = setupTab:addInput({
@@ -345,9 +397,9 @@ local cleanupCheckbox = setupTab:addCheckbox({
 })
 
 setupTab:addLabel({ x = rightX, y = 1, text = "Unload point", foreground = colors.yellow })
-local unloadXIn = labeledTop(setupTab, rightX, 2, "X", 5, up0.x or 0)
-local unloadYIn = labeledTop(setupTab, rightX + 7, 2, "Y", 5, up0.y or 0)
-local unloadZIn = labeledTop(setupTab, rightX + 14, 2, "Z", 5, up0.z or 0)
+local unloadXIn = labeledTop(setupTab, LAYOUT.setup.unloadPoint.X.x, LAYOUT.setup.unloadPoint.X.y, "X", LAYOUT.setup.unloadPoint.X.w, up0.x or 0)
+local unloadYIn = labeledTop(setupTab, LAYOUT.setup.unloadPoint.Y.x, LAYOUT.setup.unloadPoint.Y.y, "Y", LAYOUT.setup.unloadPoint.Y.w, up0.y or 0)
+local unloadZIn = labeledTop(setupTab, LAYOUT.setup.unloadPoint.Z.x, LAYOUT.setup.unloadPoint.Z.y, "Z", LAYOUT.setup.unloadPoint.Z.w, up0.z or 0)
 
 local tabOrder = {
     minXIn, maxXIn, minYIn, maxYIn, minZIn, maxZIn,
@@ -361,13 +413,16 @@ for i, input in ipairs(tabOrder) do
     end)
 end
 
-local function choiceGroup(parent, x, y, label, choices, current)
-    parent:addLabel({ x = x, y = y, width = 14, height = 1, text = label, foreground = colors.yellow })
+local function choiceGroup(parent, cfg, label, choices, current)
+    parent:addLabel({ x = cfg.x, y = cfg.y, width = cfg.labelWidth, height = 1, text = label, foreground = colors.yellow })
     local selected = current or choices[1]
     local buttons = {}
     for i, choice in ipairs(choices) do
         local btn = parent:addButton({
-            x = x, y = y + 1 + (i - 1) * 3, width = 14,
+            x = cfg.x,
+            y = cfg.y + 1 + (i - 1) * (cfg.buttonHeight + cfg.gap),
+            width = cfg.buttonWidth,
+            height = cfg.buttonHeight,
             text = choice,
             background = (choice == selected) and colors.lime or colors.gray,
             foreground = colors.white,
@@ -391,14 +446,9 @@ local function choiceGroup(parent, x, y, label, choices, current)
     }
 end
 
-local directionGroup = choiceGroup(setupTab, rightX, 5, "Unload dir", { "forward", "up", "down" }, up0.direction)
-local liquidGroup = choiceGroup(setupTab, rightX, 16, "Liquid policy",
+local directionGroup = choiceGroup(setupTab, LAYOUT.setup.unloadDir, "Unload dir", { "forward", "up", "down" }, up0.direction)
+local liquidGroup = choiceGroup(setupTab, LAYOUT.setup.liquidPolicy, "Liquid policy",
     { "STOP_AT_LIQUID", "BLOCK_LIQUID", "ALLOW_LIQUID" }, cfg0.liquidPolicy)
--- Output area + action buttons, below all the form content above
--- (which runs through row 14: the liquid-policy choice group's last
--- button). Anchored from the top, not from screenH, so it can never
--- overlap the form regardless of actual screen size; it just gets
--- more/less breathing room on taller/shorter screens.
 
 local function readConfigFromForm()
     local depotPoint = nil
@@ -413,17 +463,17 @@ local function readConfigFromForm()
 
         ignoredBlocks = {
             ["bedrock"]        = true,
-            ["computercraft:"] = true,   -- all CC blocks 
+            ["computercraft:"] = true,
             ["chest"]          = true,
             ["barrel"]         = true,
             ["shulker_box"]    = true,
             ["hopper"]         = true,
-            ["vault"]          = true,   -- for Create mod vaults 
+            ["vault"]          = true,
             ["minecraft:spawner"] = true,
             ["minecraft:trial_spawner"] = true,
             ["reinforced_deepslate"] = true,
         },
-        
+
         unloadPoint = {
             x = tonumber(unloadXIn.text) or 0,
             y = tonumber(unloadYIn.text) or 0,
@@ -458,16 +508,16 @@ local function applyPendingPocketConfig()
     saveState()
 end
 
-local buttonsY = 36
-local saveBtn = setupTab:addButton({ x = 2, y = buttonsY, width = 10, text = "Save" })
-local validateBtn = setupTab:addButton({ x = 13, y = buttonsY, width = 10, text = "Validate" })
-local partitionBtn = setupTab:addButton({ x = 24, y = buttonsY, width = 10, text = "Partition" })
-local dryrunBtn = setupTab:addButton({ x = 35, y = buttonsY, width = 10, text = "Dry Run" })
+local buttonsY = LAYOUT.setup.buttons.save.y
+local saveBtn = setupTab:addButton({ x = LAYOUT.setup.buttons.save.x, y = buttonsY, width = LAYOUT.setup.buttons.save.w, text = "Save" })
+local validateBtn = setupTab:addButton({ x = LAYOUT.setup.buttons.validate.x, y = buttonsY, width = LAYOUT.setup.buttons.validate.w, text = "Validate" })
+local partitionBtn = setupTab:addButton({ x = LAYOUT.setup.buttons.partition.x, y = buttonsY, width = LAYOUT.setup.buttons.partition.w, text = "Partition" })
+local dryrunBtn = setupTab:addButton({ x = LAYOUT.setup.buttons.dryrun.x, y = buttonsY, width = LAYOUT.setup.buttons.dryrun.w, text = "Dry Run" })
 
-local outputY = 38
+local outputY = LAYOUT.setup.output.y
 local outputHeight = math.max(2, screenH - outputY - 1)
 local output = setupTab:addTextBox({
-    x = 2, y = outputY, width = screenW - 4, height = outputHeight,
+    x = LAYOUT.setup.output.x, y = outputY, width = LAYOUT.setup.output.w, height = outputHeight,
     background = colors.black, foreground = colors.white, text = "Ready.",
 })
 
@@ -541,19 +591,14 @@ dryrunBtn:onClick(function()
 end)
 
 ----------------------------------------------------------------------
--- Deploy tab
+-- Deploy tab (unchanged from original)
 ----------------------------------------------------------------------
--- Two separate one-line labels, not one wrapped string: a wrapped
--- label's 2nd row has an unpredictable y position that's easy to
--- collide with whatever's placed next (this previously overlapped
--- the Deploy/Start buttons on screens narrow enough to force a wrap).
 local deploySummaryLine1 = deployTab:addLabel({ x = 2, y = 2, width = screenW - 4, height = 1, text = "" })
 local deploySummaryLine2 = deployTab:addLabel({ x = 2, y = 3, width = screenW - 4, height = 1, text = "" })
 local deployBtn = deployTab:addButton({ x = 2, y = 5, width = 10, text = "Deploy" })
 local startBtn = deployTab:addButton({ x = 13, y = 5, width = 10, text = "Start" })
 local deployOutput = deployTab:addTextBox({
-    x = 2, y = 9, width = screenW - 4, height = math.max(3, screenH - 10
-    ),
+    x = 2, y = 9, width = screenW - 4, height = math.max(3, screenH - 10),
     background = colors.black, foreground = colors.white, text = "",
 })
 
@@ -651,15 +696,11 @@ startBtn:onClick(function()
 end)
 
 ----------------------------------------------------------------------
--- Status tab: live worker table + job controls
+-- Status tab (unchanged from original)
 ----------------------------------------------------------------------
 
 local jobLabel = statusTab:addLabel({ x = 2, y = 1, width = screenW - 4, text = "No active job." })
 
--- detailLabel is a multi-row TextBox, not a 1-2 row Label: a one-line
--- Label previously truncated long lastError values (e.g. a full Lua
--- error message/stack line), which is exactly the information you
--- need most when a worker is in ERROR -- see docs/TROUBLESHOOTING.md.
 local statusButtonsY = screenH - 4
 local detailHeight = 6
 local detailY = statusButtonsY - detailHeight - 2
@@ -740,7 +781,7 @@ estopBtn:onClick(function()
 end)
 
 ----------------------------------------------------------------------
--- Homes tab: per-worker Set Home (uses GPS on the turtle side).
+-- Homes tab (unchanged from original)
 ----------------------------------------------------------------------
 homeTab:addLabel({
     x = 2, y = 1, width = screenW - 4, height = 2,
@@ -819,9 +860,6 @@ setHomeBtn:onClick(function()
     if ok then
         logOutput(homeOutput, "SET_HOME acked by worker " .. selectedHomeWorker
             .. "; position reply arriving via STATUS...")
-        -- The STATUS reply is handled by messageLoop -> handleMessage ->
-        -- state.workers[id].home. The refresh loop below will pick it up
-        -- on its next 2-second tick.
     else
         logOutput(homeOutput, "Worker " .. selectedHomeWorker .. " did not respond.")
     end
@@ -835,7 +873,7 @@ tabs:onChange(function()
 end)
 
 ----------------------------------------------------------------------
--- Help tab: quick guide + session wipe + GitHub update
+-- Help tab (unchanged from original)
 ----------------------------------------------------------------------
 local BOOTSTRAP_URL = "https://raw.githubusercontent.com/LeCafeBug/Quarry/main/bootstrap.lua"
 
@@ -885,12 +923,7 @@ helpUpdateBtn:onClick(function()
 end)
 
 ----------------------------------------------------------------------
--- Run: Basalt's event loop and the rednet message loop run as
--- separate coroutines under parallel.waitForAny, exactly like
--- master.lua already does with its read()-driven commandLoop -- see
--- that file's header comment for why this is safe (every pulled OS
--- event, including rednet_message and timer events, is fanned out to
--- both coroutines; each decides for itself whether it cares).
+-- Run
 ----------------------------------------------------------------------
 
 local function statusRefreshLoop()
