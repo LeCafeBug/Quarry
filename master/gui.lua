@@ -113,19 +113,19 @@ local LAYOUT = {
     setup = {
         quarryBounds = {
             NW = { x = 3,  y = 3,  w = 5, h = 3 },
-            NE = { x = 20, y = 3,  w = 5, h = 3 },
+            NE = { x = 21, y = 3,  w = 5, h = 3 },
             SW = { x = 3,  y = 15, w = 5, h = 3 },
-            SE = { x = 20, y = 15, w = 5, h = 3 },
+            SE = { x = 21, y = 15, w = 5, h = 3 },
         },
         quarryInputs = {
-            minX = { x = 2,  y = 10, w = 7 },
-            maxX = { x = 19, y = 10, w = 7 },
-            minZ = { x = 10, y = 4,  w = 7 },
-            maxZ = { x = 10, y = 16, w = 7 },
+            minX = { x = 2,  y = 9, w = 7 },
+            maxX = { x = 20, y = 9, w = 7 },
+            minZ = { x = 11, y = 3,  w = 7 },
+            maxZ = { x = 11, y = 15, w = 7 },
         },
         yInputs = {
-            maxY = { x = 28, y = 8,  w = 7 },
-            minY = { x = 28, y = 13, w = 7 },
+            maxY = { x = 32, y = 6,  w = 7 },
+            minY = { x = 32, y = 12, w = 7 },
         },
         unloadPoint = {
             header = { x = 46, y = 1 },
@@ -140,20 +140,20 @@ local LAYOUT = {
             x = 46, y = 16, labelWidth = 14, buttonWidth = 14, buttonHeight = 2, gap = 1,
         },
         jobSettings = {
-            header = { x = 46, y = 26 },
-            workers = { x = 46, y = 27, w = 5 },
-            fuel    = { x = 53, y = 27, w = 5 },
-            inv     = { x = 46, y = 29, w = 5 },
-            cleanup = { x = 53, y = 29 },
+            header  = { x = 3, y = 18 },
+            workers = { x = 3, y = 20, w = 5 },
+            fuel    = { x = 9, y = 20, w = 5 },
+            inv     = { x = 12, y = 20, w = 5 },
+            cleanup = { x = 15, y = 20 },
         },
         buttons = {
-            save      = { x = 2,  y = 36, w = 10, h = 3 },
-            validate  = { x = 13, y = 36, w = 10, h = 3 },
-            partition = { x = 24, y = 36, w = 10, h = 3 },
-            dryrun    = { x = 35, y = 36, w = 10, h = 3 },
+            save      = { x = 2,  y = 26, w = 10, h = 3 },
+            validate  = { x = 13, y = 26, w = 10, h = 3 },
+            partition = { x = 24, y = 26, w = 10, h = 3 },
+            dryrun    = { x = 35, y = 26, w = 10, h = 3 },
         },
         output = {
-            x = 2, y = 38, w = 63, h = 5,
+            x = 2, y = 30, w = 63, h = 5,
         },
     },
     -- placeholders for future layout tuning
@@ -374,36 +374,38 @@ end
 local maxYIn = stackedInput(YI.maxY, "max Y", cfg0.maxY or 0)
 local minYIn = stackedInput(YI.minY, "min Y", cfg0.minY or 0)
 
-setupTab:addLabel({ x = 2, y = 12, width = 42, height = 1,
+setupTab:addLabel({ x = 2, y = 19, width = 42, height = 1,
     text = "Use pocket for corners & unload", foreground = colors.lightGray })
 
 local rightX = LAYOUT.setup.unloadPoint.header.x
 
-setupTab:addLabel({ x = rightX, y = 26, text = "Job settings", foreground = colors.yellow })
+local JS = LAYOUT.setup.jobSettings
 
-local jobX = LAYOUT.setup.jobSettings.workers.x
-local jobX2 = LAYOUT.setup.jobSettings.fuel.x
+setupTab:addLabel({
+    x = JS.header.x, y = JS.header.y,
+    text = "Job settings", foreground = colors.yellow,
+})
 
-setupTab:addLabel({ x = jobX, y = 27, width = 7, height = 1, text = "workers" })
+setupTab:addLabel({ x = JS.workers.x, y = JS.workers.y, width = #"workers", height = 1, text = "workers" })
 local workerCountIn = setupTab:addInput({
-    x = jobX, y = 28, width = 5, height = 1,
+    x = JS.workers.x, y = JS.workers.y + 1, width = JS.workers.w, height = 1,
     text = tostring(cfg0.workerCount or #registeredWorkerIds()),
 })
 
-setupTab:addLabel({ x = jobX2, y = 27, width = 5, height = 1, text = "fuel" })
+setupTab:addLabel({ x = JS.fuel.x, y = JS.fuel.y, width = #"fuel", height = 1, text = "fuel" })
 local fuelReserveIn = setupTab:addInput({
-    x = jobX2, y = 28, width = 5, height = 1,
+    x = JS.fuel.x, y = JS.fuel.y + 1, width = JS.fuel.w, height = 1,
     text = tostring(cfg0.fuelReserve or 200),
 })
 
-setupTab:addLabel({ x = jobX, y = 29, width = 7, height = 1, text = "inv %" })
+setupTab:addLabel({ x = JS.inv.x, y = JS.inv.y, width = #"inv %", height = 1, text = "inv %" })
 local invThreshIn = setupTab:addInput({
-    x = jobX, y = 30, width = 5, height = 1,
+    x = JS.inv.x, y = JS.inv.y + 1, width = JS.inv.w, height = 1,
     text = tostring(cfg0.inventoryReturnThreshold or 0.9),
 })
 
 local cleanupCheckbox = setupTab:addCheckbox({
-    x = jobX2, y = 29,
+    x = JS.cleanup.x, y = JS.cleanup.y,
     text = "cleanup",
     checked = cfg0.cleanupPass or false,
 })
@@ -603,7 +605,7 @@ dryrunBtn:onClick(function()
 end)
 
 ----------------------------------------------------------------------
--- Deploy tab (unchanged from original)
+-- Deploy tab 
 ----------------------------------------------------------------------
 local deploySummaryLine1 = deployTab:addLabel({ x = 2, y = 2, width = screenW - 4, height = 1, text = "" })
 local deploySummaryLine2 = deployTab:addLabel({ x = 2, y = 3, width = screenW - 4, height = 1, text = "" })
@@ -708,7 +710,7 @@ startBtn:onClick(function()
 end)
 
 ----------------------------------------------------------------------
--- Status tab (unchanged from original)
+-- Status tab 
 ----------------------------------------------------------------------
 
 local jobLabel = statusTab:addLabel({ x = 2, y = 1, width = screenW - 4, text = "No active job." })
@@ -793,7 +795,7 @@ estopBtn:onClick(function()
 end)
 
 ----------------------------------------------------------------------
--- Homes tab (unchanged from original)
+-- Homes tab
 ----------------------------------------------------------------------
 homeTab:addLabel({
     x = 2, y = 1, width = screenW - 4, height = 2,
@@ -885,7 +887,7 @@ tabs:onChange(function()
 end)
 
 ----------------------------------------------------------------------
--- Help tab (unchanged from original)
+-- Help tab
 ----------------------------------------------------------------------
 local BOOTSTRAP_URL = "https://raw.githubusercontent.com/LeCafeBug/Quarry/main/bootstrap.lua"
 
