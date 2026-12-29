@@ -89,7 +89,9 @@ local function buildSubsystems(ctx, navState)
             local m
             if ctx.sm:is("NAVIGATING_TO_START")
                 or ctx.sm:is("TOPUP_AT_UNLOAD")
-                or ctx.sm:is("RETURNING_HOME") then
+                or ctx.sm:is("RETURNING_HOME")
+                or ctx.sm:is("INVENTORY_RETURN")
+                or ctx.sm:is("FUEL_RETURN") then
                 m = ctx.transitMining
             else
                 m = ctx.mining
@@ -496,7 +498,7 @@ function steps.TOPUP_AT_UNLOAD(ctx)
         return
     end
 
-    local ok, err = ctx.nav:moveTo(up.x, up.y, up.z)
+        local ok, err = ctx.nav:moveTo(up.x, up.y, up.z, { "y", "x", "z" })
     checkpoint(ctx)
     if not ok then
         ctx.lastError = "topup_nav_failed:" .. tostring(err)
@@ -537,7 +539,7 @@ function steps.NAVIGATING_TO_START(ctx)
         ctx.sm:transition("ERROR", "insufficient_fuel_for_transit")
         return
     end
-    local ok, err = ctx.nav:moveTo(start.x, start.y, start.z)
+    local ok, err = ctx.nav:moveTo(start.x, start.y, start.z, { "x", "z", "y" })
     checkpoint(ctx)
     if ok then
         ctx.sm:transition("MINING", "arrived_at_start")
@@ -630,7 +632,7 @@ local function stepReturnTrip(ctx, performFn, phaseName)
 
     local up = ctx.job.configuration.unloadPoint
     if ctx.returnPhase == "traveling_out" then
-        local ok, err = ctx.nav:moveTo(up.x, up.y, up.z)
+        local ok, err = ctx.nav:moveTo(up.x, up.y, up.z, { "y", "x", "z" })
         checkpoint(ctx)
         if not ok then
             ctx.lastError = phaseName .. "_travel_out_failed:" .. tostring(err)
@@ -658,7 +660,7 @@ local function stepReturnTrip(ctx, performFn, phaseName)
 
     if ctx.returnPhase == "traveling_back" then
         local sp = ctx.savedPosition
-        local ok, err = ctx.nav:moveTo(sp.x, sp.y, sp.z)
+        local ok, err = ctx.nav:moveTo(sp.x, sp.y, sp.z, { "x", "z", "y" })
         if ok then ok, err = ctx.nav:face(sp.facing) end
         checkpoint(ctx)
         if not ok then
@@ -781,7 +783,7 @@ function steps.RETURNING_HOME(ctx)
             ctx.sm:transition("ERROR", "final_unload_no_fuel")
             return
         end
-        local ok, err = ctx.nav:moveTo(up.x, up.y, up.z)
+        local ok, err = ctx.nav:moveTo(up.x, up.y, up.z, { "y", "x", "z" })
         checkpoint(ctx)
         if not ok then
             ctx.lastError = "final_unload_travel_failed:" .. tostring(err)
@@ -807,7 +809,7 @@ function steps.RETURNING_HOME(ctx)
         ctx.sm:transition("AT_HOME", "no_home_configured")
         return
     end
-    local ok, err = ctx.nav:moveTo(home.x, home.y, home.z)
+    local ok, err = ctx.nav:moveTo(home.x, home.y, home.z, { "x", "z", "y" })
     if not ok then
         ctx.lastError = "return_home_failed:" .. tostring(err)
         ctx.sm:transition("ERROR", "return_home_blocked")

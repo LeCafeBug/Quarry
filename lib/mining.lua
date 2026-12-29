@@ -74,6 +74,18 @@ function mining:isProtected(name)
     return false
 end
 
+function mining:isLiquid(name)
+    if type(name) ~= "string" then return false end
+    if self.liquidNames[name] == true then return true end
+    for pattern, flag in pairs(self.liquidNames) do
+        if flag == true and type(pattern) == "string"
+            and name:find(pattern, 1, true) then
+            return true
+        end
+    end
+    return false
+end
+
 --- World coordinate of the cell targeted by dig/inspect kind
 --- ("forward" | "up" | "down"), given the navigator's current state.
 function mining:worldCoord(kind)

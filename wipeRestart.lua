@@ -9,6 +9,13 @@ local QParths = {
     "pocket.lua",
     "startup.lua",
 
+    "log.txt", 
+    "log.bak", 
+    "state",
+    "state",
+    "master_state",
+    "master_state.bak",
+
     "basalt.lua",
 
     "bootstrap.lua",
