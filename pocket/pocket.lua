@@ -29,14 +29,14 @@ local LAYOUT = {
         SE = { x = 20, y = 15, w = 5, h = 3 },
     },
     quarryInputs = {
-        minX = { x = 3,  y = 6, w = 7 },
-        maxX = { x = 18, y = 6, w = 7 },
-        minZ = { x = 10, y = 3,  w = 7 },
-        maxZ = { x = 10, y = 15, w = 7 },
+        minX = { x = 2,  y = 10, w = 7 },
+        maxX = { x = 19, y = 10, w = 7 },
+        minZ = { x = 10, y = 4,  w = 7 },
+        maxZ = { x = 10, y = 16, w = 7 },
     },
     yInputs = {
-        maxY = { x = 28, y = 11, w = 7 },
-        minY = { x = 28, y = 15, w = 7 },
+        maxY = { x = 28, y = 8, w = 7 },
+        minY = { x = 28, y = 13, w = 7 },
     },
     unloadInputs = {
         X = { x = 2,  y = 21, w = 7 },
