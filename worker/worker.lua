@@ -205,9 +205,17 @@ end
 local function resumeTargetState(ctx)
     local history = ctx.sm.history
     local current = ctx.sm:getState()
+    local invalid = {
+        BOOT = true,
+        REGISTERING = true,
+        VALIDATING_JOB = true,
+        RECOVERING = true,
+        WAITING_FOR_JOB = true,
+    }
     for i = #history, 1, -1 do
         local h = history[i]
-        if h.to == current and h.from ~= "PAUSED" and h.from ~= "ERROR" then
+        if h.to == current and h.from ~= "PAUSED" and h.from ~= "ERROR"
+            and not invalid[h.from] then
             return h.from
         end
     end
@@ -827,11 +835,15 @@ function steps.EMERGENCY_STOP(ctx)
         checkpoint(ctx)
         ctx.estopReported = true
     end
-    -- Only a brand-new job assignment can lift an emergency stop;
-    -- RESUME/PAUSE/CANCEL are deliberately not honored here (see
-    -- docs/RECOVERY.md) -- everything except a fresh job is just acked.
     local from, msg = ctx.comm:pull(2)
-    if msg and not acceptNewJob(ctx, from, msg, "new_job_after_estop") then
+    if msg then
+        if acceptNewJob(ctx, from, msg, "new_job_after_estop") then
+            return
+        end
+        if msg.type == protocol.TYPES.WIPE_STATE then
+            handleControlMessage(ctx, from, msg)
+            return
+        end
         ctx.comm:sendAck(from, msg)
     end
 end

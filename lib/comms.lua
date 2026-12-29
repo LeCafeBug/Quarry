@@ -100,6 +100,15 @@ function comms:pull(timeoutSlice)
         if self.log then
             self.log:verbose("dropped duplicate message", { from = from, sequence = msg.sequence })
         end
+        if msg.type == protocol.TYPES.JOB_ASSIGN
+            or msg.type == protocol.TYPES.START
+            or msg.type == protocol.TYPES.SET_HOME
+            or msg.type == protocol.TYPES.PAUSE
+            or msg.type == protocol.TYPES.RESUME
+            or msg.type == protocol.TYPES.CANCEL
+            or msg.type == protocol.TYPES.ESTOP then
+            self:sendAck(from, msg)
+        end
         return nil
     end
 
