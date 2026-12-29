@@ -330,6 +330,7 @@ end
 
 setupTab:addLabel({ x = 2, y = 1, text = "Quarry bounds", foreground = colors.yellow })
 
+local output
 -- Quarry bounds grid driven by LAYOUT.setup.
 local QB = LAYOUT.setup.quarryBounds
 local QI = LAYOUT.setup.quarryInputs
@@ -502,7 +503,6 @@ local function readConfigFromForm()
 end
 
 local function applyPendingPocketConfig()
-    local output
     local p = state.pendingPocketConfig
     if not p then return end
     state.pendingPocketConfig = nil

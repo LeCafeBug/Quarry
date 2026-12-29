@@ -9,7 +9,7 @@ local QParths = {
     "pocket.lua",
     "startup.lua",
 
-    "basalt.lua"
+    "basalt.lua",
 
     "bootstrap.lua",
     "manifest.lua",
