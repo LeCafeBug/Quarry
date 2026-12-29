@@ -147,10 +147,11 @@ local LAYOUT = {
             cleanup = { x = 28, y = 22 },
         },
         buttons = {
-            save      = { x = 2,  y = 25, w = 10, h = 3 },
-            validate  = { x = 13, y = 25, w = 10, h = 3 },
-            partition = { x = 24, y = 25, w = 10, h = 3 },
-            dryrun    = { x = 35, y = 25, w = 10, h = 3 },
+            save      = { x = 2,  y = 26, w = 10, h = 3 },
+            validate  = { x = 13, y = 26, w = 10, h = 3 },
+            partition = { x = 24, y = 26, w = 10, h = 3 },
+            dryrun    = { x = 35, y = 26, w = 10, h = 3 },
+            pushConfig = { x = 46, y = 26, w = 10, h = 3 },
         },
         output = {
             x = 2, y = 30, w = 63, h = 5,
@@ -396,7 +397,7 @@ local workerCountIn = setupTab:addInput({
 setupTab:addLabel({ x = JS.fuel.x, y = JS.fuel.y, width = #"fuel", height = 1, text = "fuel" })
 local fuelReserveIn = setupTab:addInput({
     x = JS.fuel.x, y = JS.fuel.y + 1, width = JS.fuel.w, height = 1,
-    text = tostring(cfg0.fuelReserve or 200),
+    text = tostring(cfg0.fuelReserve or 350),
 })
 
 setupTab:addLabel({ x = JS.inv.x, y = JS.inv.y, width = #"inv %", height = 1, text = "inv %" })
@@ -502,6 +503,25 @@ local function readConfigFromForm()
     return cfg
 end
 
+local function pushConfigToWorkers()
+    local cfg = readConfigFromForm()
+    local up = cfg.unloadPoint or {}
+    local payload = {
+        unloadX = up.x, unloadY = up.y, unloadZ = up.z, unloadDir = up.direction,
+        fuelReserve = cfg.fuelReserve,
+        inventoryReturnThreshold = cfg.inventoryReturnThreshold,
+        liquidPolicy = cfg.liquidPolicy,
+    }
+    for _, id in ipairs(registeredWorkerIds()) do
+        if state.workers[id] and state.workers[id].slot then
+            comm:sendReliable(id, protocol.TYPES.CONFIG_REPORT, payload,
+                { maxRetries = 3, ackTimeout = 2 })
+        end
+    end
+    output.text = ""
+    logOutput(output, "Sent config update to deployed workers.")
+end
+
 local function applyPendingPocketConfig()
     local p = state.pendingPocketConfig
     if not p then return end
@@ -528,6 +548,7 @@ local saveBtn = setupTab:addButton({ x = LAYOUT.setup.buttons.save.x, y = button
 local validateBtn = setupTab:addButton({ x = LAYOUT.setup.buttons.validate.x, y = buttonsY, width = LAYOUT.setup.buttons.validate.w, text = "Validate" })
 local partitionBtn = setupTab:addButton({ x = LAYOUT.setup.buttons.partition.x, y = buttonsY, width = LAYOUT.setup.buttons.partition.w, text = "Partition" })
 local dryrunBtn = setupTab:addButton({ x = LAYOUT.setup.buttons.dryrun.x, y = buttonsY, width = LAYOUT.setup.buttons.dryrun.w, text = "Dry Run" })
+local pushConfigBtn = setupTab:addButton({ x = LAYOUT.setup.buttons.pushConfig.x, y = buttonsY, width = LAYOUT.setup.buttons.pushConfig.w, text = "Update Config",})
 
 local outputY = LAYOUT.setup.output.y
 local outputHeight = math.max(2, screenH - outputY - 1)
@@ -535,6 +556,10 @@ output = setupTab:addTextBox({
     x = LAYOUT.setup.output.x, y = outputY, width = LAYOUT.setup.output.w, height = outputHeight,
     background = colors.black, foreground = colors.white, text = "Ready.",
 })
+
+pushCfgBtn:onClick(function()
+    pushConfigToWorkers()
+end)
 
 saveBtn:onClick(function()
     local cfg = readConfigFromForm()
@@ -602,7 +627,7 @@ dryrunBtn:onClick(function()
     local totalFuelUnits = totalMovement + (#parts * reserve)
     local coalItems = math.ceil(totalFuelUnits / 80)
     local coalStacks = coalItems / 64
-    logOutput(output, string.format("Total estimated coal needed: %d items (%.1f stacks of 64)", coalItems, coalStacks))
+    logOutput(output, string.format("Estimated coal needed: %d items, %.1f stacks", coalItems, coalStacks))
 end)
 
 ----------------------------------------------------------------------

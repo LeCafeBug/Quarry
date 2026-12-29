@@ -313,6 +313,30 @@ local function handleControlMessage(ctx, from, msg)
         ctx.comm:sendAck(from, msg)
         return true
     end
+    elseif msg.type == protocol.TYPES.CONFIG_REPORT then
+        -- Live update of the unload point / config from the master,
+        -- without restarting the job. Only apply fields that are
+        -- present so a partial update is safe.
+        ctx.comm:sendAck(from, msg)
+        if ctx.job and ctx.job.configuration and msg.payload then
+            local p = msg.payload
+            local up = ctx.job.configuration.unloadPoint
+            if up then
+                if p.unloadX then up.x = p.unloadX end
+                if p.unloadY then up.y = p.unloadY end
+                if p.unloadZ then up.z = p.unloadZ end
+                if p.unloadDir then up.direction = p.unloadDir end
+            end
+            if p.fuelReserve then ctx.job.configuration.fuelReserve = p.fuelReserve end
+            if p.inventoryReturnThreshold then
+                ctx.job.configuration.inventoryReturnThreshold = p.inventoryReturnThreshold
+            end
+            if p.liquidPolicy then ctx.job.configuration.liquidPolicy = p.liquidPolicy end
+            checkpoint(ctx)
+        end
+        return true
+    end
+
     return false
 end
 
