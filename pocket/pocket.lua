@@ -222,12 +222,14 @@ local outBox = main:addTextBox({
 ----------------------------------------------------------------------
 updateBtn:onClick(function()
     outBox.text = "Updating from GitHub..."
-    shell.run("wget", "run", BOOTSTRAP_URL)
+    shell.run("wipeRestart")
 end)
 
 local function captureCorner(which)
     local gx, _, gz = gps.locate(2)
     if not gx then outBox.text = "GPS failed"; return end
+    gx = math.floor(gx + 0.5)
+    gz = math.floor(gz + 0.5)
     if which == "NW" then minXIn.text = tostring(gx); minZIn.text = tostring(gz)
     elseif which == "NE" then maxXIn.text = tostring(gx); minZIn.text = tostring(gz)
     elseif which == "SW" then minXIn.text = tostring(gx); maxZIn.text = tostring(gz)
@@ -244,6 +246,9 @@ seB:onClick(function() captureCorner("SE") end)
 unloadBtn:onClick(function()
     local gx, gy, gz = gps.locate(2)
     if gx then
+        gx = math.floor(gx + 0.5)
+        gy = math.floor(gy + 0.5) - 1
+        gz = math.floor(gz + 0.5)
         unloadXIn.text = tostring(gx)
         unloadYIn.text = tostring(gy)
         unloadZIn.text = tostring(gz)

@@ -11,7 +11,9 @@ local BASE_URL = "https://raw.githubusercontent.com/LeCafeBug/Quarry/main/"
 local BASALT_URL = "https://raw.githubusercontent.com/Pyroxenium/Basalt2/refs/heads/basalt2.5/bundle/basalt.lua"
 
 local function fetchUrl(url)
-  local response, err = http.get(url)
+  local sep = url:find("?") and "&" or "?"
+  local busted = url .. sep .. "cb=" .. ("%x"):format(math.random(2^30))
+  local response, err = http.get(busted)
   if not response then
     error(("failed to fetch %s: %s"):format(url, err or "unknown error"))
   end

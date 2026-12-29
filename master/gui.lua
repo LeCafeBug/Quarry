@@ -502,6 +502,7 @@ local function readConfigFromForm()
 end
 
 local function applyPendingPocketConfig()
+    local output
     local p = state.pendingPocketConfig
     if not p then return end
     state.pendingPocketConfig = nil
@@ -530,7 +531,7 @@ local dryrunBtn = setupTab:addButton({ x = LAYOUT.setup.buttons.dryrun.x, y = bu
 
 local outputY = LAYOUT.setup.output.y
 local outputHeight = math.max(2, screenH - outputY - 1)
-local output = setupTab:addTextBox({
+output = setupTab:addTextBox({
     x = LAYOUT.setup.output.x, y = outputY, width = LAYOUT.setup.output.w, height = outputHeight,
     background = colors.black, foreground = colors.white, text = "Ready.",
 })
@@ -926,9 +927,9 @@ end)
 helpUpdateBtn:onClick(function()
     confirmAction("Download latest files from GitHub and reboot?", function()
         helpOutput.text = ""
-        logOutput(helpOutput, "Updating from " .. BOOTSTRAP_URL .. " ...")
+        logOutput(helpOutput, "Updating from GitHub...")
         local ok, err = pcall(function()
-            shell.run("wget", "run", BOOTSTRAP_URL)
+            shell.run("wipeRestart")
         end)
         if not ok then
             logOutput(helpOutput, "Update failed: " .. tostring(err))

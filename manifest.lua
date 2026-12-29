@@ -1,6 +1,7 @@
 -- File manifest for bootstrap.lua. Keep in sync with lib/, worker/, master/woke?
 return {
   common = {
+    "wipeRestart.lua",
     "lib/comms.lua",
     "lib/directions.lua",
     "lib/errors.lua",
