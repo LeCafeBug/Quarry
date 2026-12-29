@@ -557,7 +557,7 @@ output = setupTab:addTextBox({
     background = colors.black, foreground = colors.white, text = "Ready.",
 })
 
-pushCfgBtn:onClick(function()
+pushConfigBtn:onClick(function()
     pushConfigToWorkers()
 end)
 
