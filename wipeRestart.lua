@@ -12,7 +12,7 @@ local QParths = {
     "log.txt", 
     "log.bak", 
     "state",
-    "state",
+    "state.bak",
     "master_state",
     "master_state.bak",
 
