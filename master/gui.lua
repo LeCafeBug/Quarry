@@ -134,10 +134,10 @@ local LAYOUT = {
             Z = { x = 60, y = 2, w = 5 },
         },
         unloadDir = {
-            x = 46, y = 5, labelWidth = 14, buttonWidth = 14, buttonHeight = 1, gap = 1,
+            x = 46, y = 5, labelWidth = 14, buttonWidth = 14, buttonHeight = 2, gap = 1,
         },
         liquidPolicy = {
-            x = 46, y = 16, labelWidth = 14, buttonWidth = 14, buttonHeight = 1, gap = 1,
+            x = 46, y = 16, labelWidth = 14, buttonWidth = 14, buttonHeight = 2, gap = 1,
         },
         jobSettings = {
             header = { x = 46, y = 26 },
@@ -336,7 +336,11 @@ local QI = LAYOUT.setup.quarryInputs
 local YI = LAYOUT.setup.yInputs
 
 local function cellInput(cfg, label, default)
-    return inlineInput(setupTab, cfg.x, cfg.y, label, cfg.w, default)
+    setupTab:addLabel({ x = cfg.x, y = cfg.y, width = #label, height = 1, text = label })
+    return setupTab:addInput({
+        x = cfg.x, y = cfg.y + 1, width = cfg.w, height = 1,
+        text = default ~= nil and tostring(default) or "",
+    })
 end
 
 local function cellButton(cfg, text)
@@ -359,8 +363,16 @@ local minXIn = cellInput(QI.minX, "min X", cfg0.minX or 0)
 local maxXIn = cellInput(QI.maxX, "max X", cfg0.maxX or 0)
 local maxZIn = cellInput(QI.maxZ, "max Z", cfg0.maxZ or 0)
 
-local maxYIn = inlineInput(setupTab, YI.maxY.x, YI.maxY.y, "max Y", YI.maxY.w, cfg0.maxY or 0)
-local minYIn = inlineInput(setupTab, YI.minY.x, YI.minY.y, "min Y", YI.minY.w, cfg0.minY or 0)
+local function stackedInput(cfg, label, default)
+    setupTab:addLabel({ x = cfg.x, y = cfg.y, width = #label, height = 1, text = label })
+    return setupTab:addInput({
+        x = cfg.x, y = cfg.y + 1, width = cfg.w, height = 1,
+        text = default ~= nil and tostring(default) or "",
+    })
+end
+
+local maxYIn = stackedInput(YI.maxY, "max Y", cfg0.maxY or 0)
+local minYIn = stackedInput(YI.minY, "min Y", cfg0.minY or 0)
 
 setupTab:addLabel({ x = 2, y = 12, width = 42, height = 1,
     text = "Use pocket for corners & unload", foreground = colors.lightGray })
