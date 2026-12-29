@@ -312,7 +312,6 @@ local function handleControlMessage(ctx, from, msg)
         -- assignment message.
         ctx.comm:sendAck(from, msg)
         return true
-    end
     elseif msg.type == protocol.TYPES.CONFIG_REPORT then
         -- Live update of the unload point / config from the master,
         -- without restarting the job. Only apply fields that are
